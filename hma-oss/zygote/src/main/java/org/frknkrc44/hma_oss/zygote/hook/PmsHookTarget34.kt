@@ -12,6 +12,15 @@ import org.frknkrc44.hma_oss.zygote.util.ZygoteConstants.PACKAGE_MANAGER_SERVICE
 class PmsHookTarget34 : PmsHookTarget33() {
     override val TAG = "PmsHookTarget34"
 
+    private companion object {
+        // ABK UID_PERMISSION_HOOK_ABK: IPackageManagerBase is the binder-facing implementation on
+        // Android 14+; PackageManagerService itself no longer overrides checkUidPermission there.
+        val UID_PERMISSION_CLASSES = listOf(
+            "com.android.server.pm.IPackageManagerBase",
+            PACKAGE_MANAGER_SERVICE_CLASS,
+        )
+    }
+
     @Suppress("UNCHECKED_CAST")
     override fun load() {
         super.load()
@@ -21,31 +30,22 @@ class PmsHookTarget34 : PmsHookTarget33() {
         // permission query disagree about the same uid.  Downgrade the permission answer for the
         // same caller the package answer is hidden from; the uid -> packages -> shouldHide() chain
         // is cached per (callerUid, targetUid) in HMAServiceDataHolder.
+        //
+        // Android 14+ moved the binder-facing implementation out of PackageManagerService (which
+        // now extends Object) into IPackageManagerBase, so hook that class as well; the PMS entry
+        // keeps older layouts working and simply logs "Invalid hook removed" when absent.
         hooker.apply {
-            hookAfter(
-                PACKAGE_MANAGER_SERVICE_CLASS,
-                "checkUidPermission",
-                2,
-            ) { methodName, frame, returnValue ->
-                if (frame.getArgumentType(1) != String::class.java) return@hookAfter
-                if (frame.getArgumentType(2) != Int::class.java) return@hookAfter
-                applyUidPermissionHiding(methodName, returnValue) {
-                    frame.getArgument(2) as? Int
-                }
-            }
-
-            // Some Android versions expose the (permission, pid, uid) variant; the type guards keep
-            // the hook from matching a (String, String, int) signature with the same arity.
-            hookAfter(
-                PACKAGE_MANAGER_SERVICE_CLASS,
-                "checkPermission",
-                3,
-            ) { methodName, frame, returnValue ->
-                if (frame.getArgumentType(1) != String::class.java) return@hookAfter
-                if (frame.getArgumentType(2) != Int::class.java) return@hookAfter
-                if (frame.getArgumentType(3) != Int::class.java) return@hookAfter
-                applyUidPermissionHiding(methodName, returnValue) {
-                    frame.getArgument(3) as? Int
+            for (clazz in UID_PERMISSION_CLASSES) {
+                hookAfter(
+                    clazz,
+                    "checkUidPermission",
+                    2,
+                ) { methodName, frame, returnValue ->
+                    if (frame.getArgumentType(1) != String::class.java) return@hookAfter
+                    if (frame.getArgumentType(2) != Int::class.java) return@hookAfter
+                    applyUidPermissionHiding(methodName, returnValue) {
+                        frame.getArgument(2) as? Int
+                    }
                 }
             }
         }

@@ -81,7 +81,7 @@ abstract class PmsHookTargetBase : IFrameworkHook {
 
         returnValue.result = PackageManager.PERMISSION_DENIED
         service.increasePMFilterCount(callingUid)
-        logD(TAG) { "@$methodName hide uid $targetUid permissions from $callingUid" }
+        logI(TAG) { "@$methodName hide uid $targetUid permissions from $callingUid" }
     }
 
     fun shouldHideUidFromCaller(callingUid: Int, targetUid: Int): Boolean {
