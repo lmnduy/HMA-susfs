@@ -3,11 +3,28 @@ package org.frknkrc44.hma_oss.zygote.service
 import icu.nullptr.hidemyapplist.common.FilterHolder
 import icu.nullptr.hidemyapplist.common.PresetCache
 import icu.nullptr.hidemyapplist.common.RiskyPackageUtils
+import java.util.concurrent.ConcurrentHashMap
 
 class HMAServiceDataHolder {
     private val filterCountLock = Any()
 
     private val uidHideCache = mutableListOf<Triple<Int, String, MutableList<String>>>()
+
+    // ABK UID_PERMISSION_HOOK_ABK: per-caller decision for "does this target uid belong to a
+    // package hidden from the caller". IPackageManager.checkUidPermission/checkPermission only
+    // receive a uid, so the uid -> packages -> shouldHide() chain is resolved once and cached;
+    // clearUidCache() drops it together with the package cache on every config reload.
+    private val uidPermissionHideCache = ConcurrentHashMap<Long, Boolean>()
+
+    private fun uidPairKey(callerUid: Int, targetUid: Int): Long =
+        (callerUid.toLong() shl 32) or (targetUid.toLong() and 0xffffffffL)
+
+    fun shouldHideUidPermission(callerUid: Int, targetUid: Int): Boolean? =
+        uidPermissionHideCache[uidPairKey(callerUid, targetUid)]
+
+    fun putHideUidPermission(callerUid: Int, targetUid: Int, hide: Boolean) {
+        uidPermissionHideCache[uidPairKey(callerUid, targetUid)] = hide
+    }
 
     var presetCache = PresetCache()
         internal set
@@ -52,7 +69,11 @@ class HMAServiceDataHolder {
         }
     }
 
-    fun clearUidCache() = uidHideCache.clear()
+    fun clearUidCache() {
+        uidHideCache.clear()
+        // ABK UID_PERMISSION_HOOK_ABK: the uid decision is derived from the same config.
+        uidPermissionHideCache.clear()
+    }
 
     fun increaseFilterCount(
         uid: Int?,

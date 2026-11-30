@@ -1,12 +1,16 @@
 package org.frknkrc44.hma_oss.zygote.hook
 
 import android.content.pm.IPackageManager
+import android.content.pm.PackageManager
+import android.os.Binder
 import icu.nullptr.hidemyapplist.common.Constants
+import icu.nullptr.hidemyapplist.common.Utils
 import icu.nullptr.hidemyapplist.common.Utils.getUserFromCallingUid
 import org.frknkrc44.hma_oss.zygote.service.ReturnValue
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logD
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logV
+import org.frknkrc44.hma_oss.zygote.util.ServiceUtils.getCallingApps
 import java.util.concurrent.atomic.AtomicReference
 
 abstract class PmsHookTargetBase : IFrameworkHook {
@@ -46,5 +50,68 @@ abstract class PmsHookTargetBase : IFrameworkHook {
             dataHolder.putShouldHideUidCache(callingUid, caller, targetApp)
             service.increasePMFilterCount(caller)
         }
+    }
+
+    /**
+     * ABK UID_PERMISSION_HOOK_ABK: hide the *permission* surface of a hidden uid as well.
+     *
+     * IPackageManager.getPackagesForUid(uid) already returns nothing for a package hidden from the
+     * caller, but checkUidPermission()/checkPermission() still report the permissions granted to
+     * that uid.  A detector that compares the two (per-uid permission state vs. a fresh package
+     * association query) therefore sees "granted permissions, but no package owns this uid".
+     *
+     * Both methods only receive a uid, so the uid -> packages -> shouldHide() chain is resolved
+     * here, once per (callerUid, targetUid) pair, and cached in HMAServiceDataHolder.
+     */
+    inline fun applyUidPermissionHiding(
+        methodName: String,
+        returnValue: ReturnValue,
+        findTargetUid: () -> Int?,
+    ) {
+        if (returnValue.throwable != null) return
+        // Only a granted answer can be downgraded; a denied one already agrees with hiding.
+        if (returnValue.result != PackageManager.PERMISSION_GRANTED) return
+
+        val callingUid = Binder.getCallingUid()
+        if (callingUid == Constants.UID_SYSTEM) return
+
+        val targetUid = findTargetUid() ?: return
+        if (targetUid < 0 || callingUid == targetUid) return
+        if (!shouldHideUidFromCaller(callingUid, targetUid)) return
+
+        returnValue.result = PackageManager.PERMISSION_DENIED
+        service.increasePMFilterCount(callingUid)
+        logD(TAG) { "@$methodName hide uid $targetUid permissions from $callingUid" }
+    }
+
+    fun shouldHideUidFromCaller(callingUid: Int, targetUid: Int): Boolean {
+        dataHolder.shouldHideUidPermission(callingUid, targetUid)?.let { return it }
+
+        var hide = false
+        val callerApps = getCallingApps(pms, callingUid)
+        if (callerApps.isNotEmpty()) {
+            val callingUserId = getUserFromCallingUid(callingUid)
+            // binderLocalScope clears the calling identity, so HMA's own PMS hooks skip this
+            // lookup and the unfiltered package list of the target uid comes back.
+            val targetApps = Utils.binderLocalScope {
+                pms.getPackagesForUid(targetUid)
+            }.orEmpty()
+            outer@ for (targetApp in targetApps) {
+                if (dataHolder.shouldHideFromUid(callingUid, targetApp) == true) {
+                    hide = true
+                    break
+                }
+                for (caller in callerApps) {
+                    if (service.shouldHide(caller, targetApp, callingUserId)) {
+                        dataHolder.putShouldHideUidCache(callingUid, caller, targetApp)
+                        hide = true
+                        break@outer
+                    }
+                }
+            }
+        }
+
+        dataHolder.putHideUidPermission(callingUid, targetUid, hide)
+        return hide
     }
 }
