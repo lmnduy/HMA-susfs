@@ -2,6 +2,29 @@
 
 本仓库包含 SUSFS per-target 隐藏的内核补丁、`ksu_susfs` CLI 构建，以及 HMA-OSS 设备侧同步脚本。
 条目按日期倒序，按「修复 / 新增 / 文档 / 构建」分类。
+## 2026-11-30
+
+### 修复
+
+- **隐藏 uid 的「权限面」：补 `checkUidPermission` 过滤。** Duck Detector 2026-11-30 加了一项
+  实验检测：对每个普通应用 uid 用 raw binder 同时问
+  `IPackageManager.getPackagesForUid(uid)` 和 `IPackageManager.checkUidPermission(perm, uid)`。
+  包关联已经被 HMA 过滤成空，但权限答案没有，于是隐藏应用表现为「uid 有权限、却没有任何包」，
+  本机命中 6 个（10278/10295/10307/10340/10341/10342），报 `Experimental UID discrepancy`。
+  - 新增 `PmsHookTargetBase.applyUidPermissionHiding()`：只把 `GRANTED` 降级为 `DENIED`，
+    跳过 system uid 与自身；`shouldHideUidFromCaller()` 用 `binderLocalScope` 取未过滤的
+    uid→包列表，再逐个 `shouldHide()`，共享 uid 下任一包被隐藏即降级。
+  - `HMAServiceDataHolder` 新增按 `(callerUid, targetUid)` 的缓存，`clearUidCache()` 随配置重载清空。
+  - **hook 目标类修正**：Android 14+ 的 `PackageManagerService` 已改为继承 `Object`，真正接 binder
+    的是 `com.android.server.pm.IPackageManagerBase`（`checkUidPermission(String,int)` PUBLIC FINAL，
+    已用 `dexdump` 核对）；第一版挂在 PMS 上会打印
+    `Invalid hook removed: … PackageManagerService -> checkUidPermission(2)` 且不生效。
+
+### 构建
+
+- `971bb37`（run `46400096553`）产物：`HMA-OSS--971bb37-release.apk` 3.59 MB、
+  `HMA-OSS-ZYGISK--971bb37-release.zip` 2.65 MB；验证后 Duck 的
+  `UID permission visibility (experimental)` 变为 `CONSISTENT`。
 ## 2026-11-24
 
 ### 文档
