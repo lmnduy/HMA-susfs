@@ -31,15 +31,14 @@ public class ZygoteEntry {
         // DEBUG level: the module now loads in every process, so an INFO line per app is noise.
         logDLegacy(TAG, String.format("Injected into %s - %s", ZygoteLoader.getPackageName(), BuildConfig.APP_VERSION_NAME));
 
-        // ABK STRONGBOX_APPSIDE_ABK: the module now loads in every process, so the branch has to be
-        // exact.  uid 1000 alone is not enough: other system-uid processes (the "android" process,
-        // vendor helpers) used to enter SystemServerHook, failed to cast the "package" binder to
-        // IPackageManager and died, which is what pushed LSPosed into safe mode.  Read the process
-        // name from /proc/self/cmdline - at premain ActivityThread does not exist yet, so asking it
-        // returned null and silently skipped the hook.
+        // ABK STRONGBOX_APPSIDE_ABK: the module is injected into system_server and the detector
+        // packages only, so uid 1000 identifies system_server here.  Do NOT try to read the process
+        // name: at premain the child still carries the parent's argv, so /proc/self/cmdline says
+        // "zygote64" and the check silently skipped SystemServerHook (the manager then showed
+        // "module inactive").
         int uid = android.os.Process.myUid();
 
-        if (uid == 1000 && "system_server".equals(readProcessName())) {
+        if (uid == 1000) {
             try {
                 SystemServerHook.init();
                 logILegacy(TAG, "Done");
@@ -55,20 +54,6 @@ public class ZygoteEntry {
             } catch (Throwable th) {
                 logELegacy(TAG, "An exception occurred while AppSideHook init", th);
             }
-        }
-    }
-
-    /** Reads /proc/self/cmdline; safe from premain, unlike ActivityThread. */
-    private static String readProcessName() {
-        try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/self/cmdline")) {
-            byte[] buffer = new byte[256];
-            int read = in.read(buffer);
-            if (read <= 0) return null;
-            int end = 0;
-            while (end < read && buffer[end] != 0) end++;
-            return new String(buffer, 0, end, "UTF-8");
-        } catch (Throwable ignored) {
-            return null;
         }
     }
 }
