@@ -9,4 +9,9 @@ public class ActivityThread {
     public Application getApplication() {
         throw new RuntimeException();
     }
+
+    /** Hidden API; present on the device, declared here so the compile step can see it. */
+    public static String currentProcessName() {
+        throw new RuntimeException();
+    }
 }
