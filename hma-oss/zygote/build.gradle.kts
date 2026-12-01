@@ -95,11 +95,11 @@ fun addManagerApp(variant: String) {
 }
 
 zygisk {
-    // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set, and the detector packages
-    // additionally get AppSideHook (listServices + the keystore2 StrongBox mask).  ALL_PACKAGES was
-    // tried for the per-app keystore mask and reverted: loading this dex in every process made the
-    // boot take minutes and system_server died with "SuspendAll timeout" (LSPosed Pine hook) - too
-    // fragile.  Only the packages listed here receive the app-side mask.
+    // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set; only the detector packages
+    // below additionally get AppSideHook (ServiceManager.listServices). ALL_PACKAGES was wrong:
+    // it injected into com.android.phone/com.android.bluetooth (uid 1001+) too, those processes
+    // entered SystemServerHook, the "package" binder could not be cast to IPackageManager and they
+    // crashed - which pushed LSPosed into safe mode.
     packages(
         ZygoteLoader.PACKAGE_SYSTEM_SERVER,
         "com.eltavine.duckdetector",
@@ -132,4 +132,3 @@ dependencies {
 
     implementation(androidvmtools.sun.cleaner)
 }
-

@@ -30,9 +30,6 @@ object Logcat {
     fun logILegacy(tag: String, msg: String) = logI(tag) { msg }
 
     @JvmStatic
-    fun logDLegacy(tag: String, msg: String) = logD(tag) { msg }
-
-    @JvmStatic
     fun logELegacy(tag: String, msg: String, cause: Throwable?) = logE(tag, cause) { msg }
 
     inline fun logWithLevel(level: Int, tag: String, cause: Throwable? = null, msg: () -> String) {

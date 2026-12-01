@@ -100,12 +100,6 @@ jobs:
           rm -rf "$GITHUB_WORKSPACE/hma-oss/zygote/build/outputs/magisk"
           ./gradlew --no-daemon ":zygote:assemble${{ inputs.build_type == 'debug' && 'Debug' || 'Release' }}"
 
-      - name: Build StrongBox mask module
-        working-directory: ${{ github.workspace }}/hma-oss
-        run: |
-          set -euo pipefail
-          ./gradlew --no-daemon ":mask:assemble${{ inputs.build_type == 'debug' && 'Debug' || 'Release' }}"
-
       - name: Collect artifacts
         run: |
           set -euo pipefail
@@ -113,9 +107,9 @@ jobs:
           VARIANT="${{ inputs.build_type == 'debug' && 'debug' || 'release' }}"
           find "$GITHUB_WORKSPACE/hma-oss/app/build/outputs/apk/$VARIANT" -name '*.apk' -exec cp -v {} out/ \;
           find "$GITHUB_WORKSPACE/hma-oss/zygote/build/outputs/magisk/$VARIANT" -name '*.zip' -exec cp -v {} out/ \;
-          find "$GITHUB_WORKSPACE/hma-oss/mask/build/outputs/magisk/$VARIANT" -name '*.zip' -exec cp -v {} out/ \;
           cp -v "$WORK/out/ksu_susfs" out/ksu_susfs
           ls -l out
+
       - uses: actions/upload-artifact@v4
         with:
           name: hma-susfs-apk-and-module

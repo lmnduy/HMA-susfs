@@ -1,6 +1,5 @@
 package org.frknkrc44.hma_oss.zygote;
 
-import static org.frknkrc44.hma_oss.zygote.util.Logcat.logDLegacy;
 import static org.frknkrc44.hma_oss.zygote.util.Logcat.logELegacy;
 import static org.frknkrc44.hma_oss.zygote.util.Logcat.logILegacy;
 
@@ -28,14 +27,13 @@ public class ZygoteEntry {
     @DoNotObfuscate
     @DoNotShrink
     public static void main() throws Throwable {
-        // DEBUG level: the module now loads in every process, so an INFO line per app is noise.
-        logDLegacy(TAG, String.format("Injected into %s - %s", ZygoteLoader.getPackageName(), BuildConfig.APP_VERSION_NAME));
+        logILegacy(TAG, String.format("Injected into %s - %s", ZygoteLoader.getPackageName(), BuildConfig.APP_VERSION_NAME));
 
-        // ABK STRONGBOX_APPSIDE_ABK: the module is injected into system_server and the detector
-        // packages only, so uid 1000 identifies system_server here.  Do NOT try to read the process
-        // name: at premain the child still carries the parent's argv, so /proc/self/cmdline says
-        // "zygote64" and the check silently skipped SystemServerHook (the manager then showed
-        // "module inactive").
+        // ABK STRONGBOX_APPSIDE_ABK: the injection scope is system_server plus the detector
+        // packages, so uid 1000 is system_server by construction.  Do NOT probe
+        // ActivityThread.currentProcessName(): the entry runs from premain, before ActivityThread
+        // exists, and the null it returns silently skipped SystemServerHook (HMA then showed the
+        // module as inactive).
         int uid = android.os.Process.myUid();
 
         if (uid == 1000) {
