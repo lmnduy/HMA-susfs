@@ -317,4 +317,6 @@
     <string name="settings_susfs_no_packages">No package to select</string>
     <string name="settings_hide_strongbox">Hide StrongBox</string>
     <string name="settings_hide_strongbox_summary">Report no StrongBox capability to the apps in the hiding scope: PackageManager feature, ServiceManager service list and the vendor VINTF fragments. Apps outside the scope keep the real capability.</string>
+    <string name="settings_hide_strongbox_exempt">Keep StrongBox for these apps</string>
+    <string name="settings_hide_strongbox_exempt_summary">These apps in the hiding scope keep the real StrongBox capability: they are still hidden in every other respect, only the StrongBox disguise is skipped.</string>
 </resources>

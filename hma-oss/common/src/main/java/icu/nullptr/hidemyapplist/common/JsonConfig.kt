@@ -78,6 +78,16 @@ data class JsonConfig(
     var hideStrongBox: Boolean = false,
 
     /**
+     * ABK STRONGBOX_CONFIG_ABK: packages that keep the real StrongBox capability.
+     *
+     * The switch above is the recommended default for every app in the hiding scope; this list is
+     * the per-app escape hatch for apps that genuinely need StrongBox (key attestation tools,
+     * banking apps, ...).  A package listed here is skipped by the feature hook, by the app-side
+     * listServices() filter and by the VINTF path hiding.
+     */
+    var strongBoxExempt: Set<String> = emptySet(),
+
+    /**
      * Enable ignorance of brand-level protections
      * It will be used in app data isolation for now
      */

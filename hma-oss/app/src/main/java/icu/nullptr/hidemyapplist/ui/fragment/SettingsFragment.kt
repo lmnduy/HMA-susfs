@@ -137,6 +137,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
         override fun getStringSet(key: String?, defValues: Set<String>?): Set<String> {
             return when (key) {
                 "disableHooks" -> ConfigManager.disabledHooks.map { it.toString() }.toSet()
+                "strongBoxExempt" -> ConfigManager.strongBoxExempt
                 else -> throw IllegalArgumentException("Invalid key: $key")
             }
         }
@@ -183,6 +184,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
         override fun putStringSet(key: String, values: Set<String>?) {
             when (key) {
                 "disableHooks" -> ConfigManager.disabledHooks = values?.map { JsonConfig.HookItem.parse(it) } ?: listOf()
+                "strongBoxExempt" -> ConfigManager.strongBoxExempt = values ?: emptySet()
                 else -> throw IllegalArgumentException("Invalid key: $key")
             }
         }
@@ -472,6 +474,26 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
                     showNeedRebootToast()
 
                     true
+                }
+            }
+
+            // ABK STRONGBOX_CONFIG_ABK: the exemption list is built from the current scope, so the
+            // user only ever picks among apps that are already in the hiding list.
+            findPreference<MultiSelectListPreference>("strongBoxExempt")?.apply {
+                val packages = ConfigManager.scopePackages().sorted()
+                val pm = requireContext().packageManager
+                entries = packages.map { pkg ->
+                    val label = runCatching {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                    "$label ($pkg)"
+                }.toTypedArray()
+                entryValues = packages.toTypedArray()
+                summary = if (ConfigManager.strongBoxExempt.isEmpty()) {
+                    getString(R.string.settings_hide_strongbox_exempt_summary)
+                } else {
+                    getString(R.string.settings_hide_strongbox_exempt_summary) +
+                        "\n\n" + ConfigManager.strongBoxExempt.sorted().joinToString("\n")
                 }
             }
 

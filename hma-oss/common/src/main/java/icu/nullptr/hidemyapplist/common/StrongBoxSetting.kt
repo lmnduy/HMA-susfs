@@ -11,6 +11,12 @@ package icu.nullptr.hidemyapplist.common
 object StrongBoxSetting {
     const val GLOBAL_KEY = "hma_oss_hide_strongbox"
 
+    /** ABK STRONGBOX_CONFIG_ABK: comma separated packages that keep the real capability. */
+    const val EXEMPT_GLOBAL_KEY = "hma_oss_strongbox_exempt"
+
     /** Shared preference key used by the settings screen. */
     const val PREF_KEY = "hideStrongBox"
+
+    /** Shared preference key of the per-app exemption list. */
+    const val EXEMPT_PREF_KEY = "strongBoxExempt"
 }

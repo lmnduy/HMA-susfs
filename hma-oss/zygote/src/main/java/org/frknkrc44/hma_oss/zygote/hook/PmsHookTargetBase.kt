@@ -143,6 +143,8 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         val callingUid = Binder.getCallingUid()
         if (callingUid == Constants.UID_SYSTEM) return
         if (!callerIsTarget(callingUid)) return
+        // ABK STRONGBOX_CONFIG_ABK: the per-app escape hatch wins over the global switch.
+        if (callerIsStrongBoxExempt(callingUid)) return
 
         returnValue.result = false
         logI(TAG) { "@$methodName hid $STRONGBOX_FEATURE from $callingUid" }
@@ -151,4 +153,9 @@ abstract class PmsHookTargetBase : IFrameworkHook {
     /** True when any package of [callingUid] is in HMA's scope (i.e. it is a hidden-from target). */
     fun callerIsTarget(callingUid: Int): Boolean =
         getCallingApps(pms, callingUid).any { config.scope[it] != null }
+
+    /** ABK STRONGBOX_CONFIG_ABK: true when the caller asked to keep the real StrongBox. */
+    fun callerIsStrongBoxExempt(callingUid: Int): Boolean =
+        config.strongBoxExempt.isNotEmpty() &&
+            getCallingApps(pms, callingUid).any { it in config.strongBoxExempt }
 }

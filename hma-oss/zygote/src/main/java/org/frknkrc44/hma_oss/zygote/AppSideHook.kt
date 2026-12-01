@@ -16,11 +16,10 @@ import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
  * StrongBox by name keep working; only enumeration ("does this device have StrongBox?") stops
  * seeing it.
  *
- * ABK STRONGBOX_CONFIG_ABK: the filter is controlled by the "Hide StrongBox" switch.  An app
- * process cannot read /data/adb, so the manager mirrors the switch into Settings.Global, which
- * apps can read without a permission.  When the value is missing or the context is not ready yet,
- * the filter stays off: failing open keeps normal apps working and never hides anything the user
- * did not ask for.
+ * ABK STRONGBOX_CONFIG_ABK: both the global switch and the per-app exemption list are mirrored into
+ * Settings.Global by the manager (an app process cannot read /data/adb).  The filter is off when the
+ * switch is off, or when this very package is in the exemption list.  Missing values fail open: an
+ * app must never lose a capability the user did not ask to hide.
  */
 object AppSideHook {
     private const val TAG = "HMA-AppSideHook"
@@ -62,8 +61,9 @@ object AppSideHook {
     }
 
     /**
-     * Reads the mirrored switch, cached for a couple of seconds so a burst of listServices() calls
-     * does not hit the settings provider every time.  A failed read keeps the previous answer.
+     * Reads the mirrored switch and exemption list, cached for a couple of seconds so a burst of
+     * listServices() calls does not hit the settings provider every time.  A failed read keeps the
+     * previous answer.
      */
     private fun strongBoxHidingEnabled(): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
@@ -71,10 +71,19 @@ object AppSideHook {
         lastCheck = now
         try {
             val app = android.app.ActivityThread.currentApplication() ?: return lastValue
-            val value = Settings.Global.getInt(app.contentResolver, StrongBoxSetting.GLOBAL_KEY, 0) == 1
-            lastValue = value
+            val enabled = Settings.Global.getInt(app.contentResolver, StrongBoxSetting.GLOBAL_KEY, 0) == 1
+            if (!enabled) {
+                lastValue = false
+                return false
+            }
+            val exempt = Settings.Global.getString(app.contentResolver, StrongBoxSetting.EXEMPT_GLOBAL_KEY)
+                .orEmpty()
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            lastValue = app.packageName !in exempt
         } catch (ignored: Throwable) {
-            // Keep the previous value: a settings provider hiccup must not flip the filter on/off.
+            // Keep the previous value: a settings provider hiccup must not flip the filter.
         }
         return lastValue
     }

@@ -136,6 +136,23 @@ object ConfigManager {
             publishStrongBoxSetting(value)
         }
 
+    /**
+     * ABK STRONGBOX_CONFIG_ABK: apps that keep the real StrongBox capability.
+     *
+     * They are still hidden packages in every other respect; only the StrongBox disguise skips
+     * them, because some apps cannot work without a real key attestation.
+     */
+    var strongBoxExempt: Set<String>
+        get() = config.strongBoxExempt
+        set(elements) {
+            config.strongBoxExempt = elements
+            saveConfig()
+            publishStrongBoxExemptSetting(elements)
+        }
+
+    /** ABK STRONGBOX_CONFIG_ABK: packages that currently sit in the hiding scope. */
+    fun scopePackages(): List<String> = config.scope.keys.toList()
+
     var susfsSyncEnabled: Boolean
         get() = config.susfsSyncEnabled
         set(value) {
@@ -534,6 +551,23 @@ object ConfigManager {
         runCatching {
             icu.nullptr.hidemyapplist.util.SuUtils.execPrivileged(
                 "settings put global ${icu.nullptr.hidemyapplist.common.StrongBoxSetting.GLOBAL_KEY} " + value,
+            )
+        }
+    }
+
+    /**
+     * ABK STRONGBOX_CONFIG_ABK: mirror the per-app exemption list.
+     *
+     * The app-side filter runs inside the target process and cannot read the config, so the list
+     * travels through Settings.Global as a comma separated string.
+     */
+    fun publishStrongBoxExemptSetting(packages: Set<String>) {
+        val value = packages.joinToString(",")
+        runCatching {
+            icu.nullptr.hidemyapplist.util.SuUtils.execPrivileged(
+                "settings put global " +
+                    icu.nullptr.hidemyapplist.common.StrongBoxSetting.EXEMPT_GLOBAL_KEY +
+                    " '" + value + "'",
             )
         }
     }

@@ -101,7 +101,13 @@
             android:defaultValue="false"
             app:singleLineTitle="false"
             android:title="@string/settings_hide_strongbox"
-            android:summary="@string/settings_hide_strongbox_summary" />
+            android:summary="@string/settings_hide_strongbox_summary" />        <MultiSelectListPreference
+            android:dependency="hideStrongBox"
+            android:icon="@drawable/outline_shield_24"
+            android:key="strongBoxExempt"
+            app:singleLineTitle="false"
+            android:title="@string/settings_hide_strongbox_exempt"
+            android:summary="@string/settings_hide_strongbox_exempt_summary" />
         <Preference
             android:fragment="icu.nullptr.hidemyapplist.ui.fragment.SusfsSyncFragment"
             android:icon="@drawable/outline_shield_24"

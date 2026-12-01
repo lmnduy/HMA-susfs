@@ -39,6 +39,9 @@ object SusfsSyncer {
      */
     const val TARGETS_FILE = "$SUSFS_DIR/targets.txt"
 
+    /** ABK STRONGBOX_CONFIG_ABK: packages that keep the real StrongBox capability. */
+    const val STRONGBOX_EXEMPT_FILE = "$SUSFS_DIR/strongbox_exempt.txt"
+
     /** Extra path list (may contain the [PKG_PLACEHOLDER]) */
     const val EXTRA_PATHS_FILE = "$SUSFS_DIR/extra_paths.txt"
 
@@ -253,9 +256,13 @@ object SusfsSyncer {
         val targetsFile = File(workDir, "targets.txt")
         val scriptFile = File(workDir, "sync.sh")
         val enabledFile = File(workDir, "enabled")
+        // ABK STRONGBOX_CONFIG_ABK: packages that keep the real StrongBox; the script skips the
+        // two VINTF fragments for them, so the exemption also holds at the disk layer.
+        val strongBoxExemptFile = File(workDir, "strongbox_exempt.txt")
 
         pkgsFile.writeText(toFileContent(buildPkgsList()))
         extraPathsFile.writeText(toFileContent(buildExtraPathsList()))
+        strongBoxExemptFile.writeText(toFileContent(ConfigManager.strongBoxExempt.sorted()))
 
         // ABK NO_EMPTY_TARGETS_ABK: never publish an empty per-target list while the
         // feature is on.  An empty file would make the kernel drop the whole disk
@@ -278,14 +285,18 @@ object SusfsSyncer {
             append("cp '${pkgsFile.absolutePath}' '$PKGS_FILE' && ")
             append("cp '${extraPathsFile.absolutePath}' '$EXTRA_PATHS_FILE' && ")
             append("cp '${targetsFile.absolutePath}' '$TARGETS_FILE' && ")
+            append("cp '${strongBoxExemptFile.absolutePath}' '$STRONGBOX_EXEMPT_FILE' && ")
             append("cp '${scriptFile.absolutePath}' '$SCRIPT_FILE' && ")
             append("cp '${enabledFile.absolutePath}' '$ENABLED_FILE' && ")
             append("chmod 755 '$SUSFS_DIR' && ")
             append("chmod 644 '$PKGS_FILE' '$EXTRA_PATHS_FILE' '$TARGETS_FILE' '$ENABLED_FILE' && ")
+            append("chmod 644 '$STRONGBOX_EXEMPT_FILE' && ")
             append("chmod 755 '$SCRIPT_FILE' && ")
             // ABK STRONGBOX_CONFIG_ABK: keep the app-side filter in sync with the switch.
             append("settings put global ${StrongBoxSetting.GLOBAL_KEY} ")
             append(if (ConfigManager.hideStrongBox) "1 && " else "0 && ")
+            append("settings put global ${StrongBoxSetting.EXEMPT_GLOBAL_KEY} ")
+            append("'" + ConfigManager.strongBoxExempt.joinToString(",") + "' && ")
             append("sh '$SCRIPT_FILE'")
         }
 

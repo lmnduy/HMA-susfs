@@ -282,4 +282,6 @@
     <string name="settings_susfs_no_packages">没有可选择的包</string>
     <string name="settings_hide_strongbox">隐藏 StrongBox</string>
     <string name="settings_hide_strongbox_summary">对隐藏范围内的应用隐藏 StrongBox 能力：PackageManager 特性、ServiceManager 服务表以及厂商 VINTF 片段。范围外的应用不受影响。</string>
+    <string name="settings_hide_strongbox_exempt">对以下应用保留 StrongBox</string>
+    <string name="settings_hide_strongbox_exempt_summary">这些应用仍按隐藏列表处理，只是不隐藏它们的 StrongBox 能力，适合确实需要强 Box 的应用。</string>
 </resources>
