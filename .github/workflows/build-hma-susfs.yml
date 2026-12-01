@@ -123,11 +123,8 @@ jobs:
           HMA_ZIP=$(ls out/HMA-OSS-ZYGISK-*.zip | head -1)
           MASK_ZIP=$(ls out/HMA-STRONGBOX-MASK-*.zip | head -1)
           WORK=$(mktemp -d)
-          mkdir -p "$WORK/root/maskmodule" "$WORK/root/customize.d"
+          mkdir -p "$WORK/root/maskmodule"
           unzip -q "$MASK_ZIP" -d "$WORK/root/maskmodule"
-          cp -f "$GITHUB_WORKSPACE/hma-oss/mask/install/customize.d/50-install-strongbox-mask.sh" \
-                "$WORK/root/customize.d/"
-          chmod +x "$WORK/root/customize.d/50-install-strongbox-mask.sh"
           ( cd "$WORK/root" && zip -qr "$OLDPWD/$HMA_ZIP" . )
           rm -f "$MASK_ZIP"
           echo "- bundled the mask module into $HMA_ZIP"
