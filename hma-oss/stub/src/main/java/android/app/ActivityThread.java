@@ -14,4 +14,9 @@ public class ActivityThread {
     public static String currentProcessName() {
         throw new RuntimeException();
     }
+
+    /** Hidden API; used by the app-side filter to reach a Context for Settings.Global. */
+    public static Application currentApplication() {
+        throw new RuntimeException();
+    }
 }
