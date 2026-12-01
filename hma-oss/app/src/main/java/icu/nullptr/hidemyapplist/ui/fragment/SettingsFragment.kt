@@ -480,15 +480,20 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
             // ABK STRONGBOX_CONFIG_ABK: the exemption list is built from the current scope, so the
             // user only ever picks among apps that are already in the hiding list.
             findPreference<MultiSelectListPreference>("strongBoxExempt")?.apply {
-                val packages = ConfigManager.scopePackages().sorted()
+                // ABK STRONGBOX_CONFIG_ABK: only apps that are installed right now and are not
+                // system/preinstalled ones.  An uninstalled package kept in the scope, or a
+                // preinstalled app, has no business in a per-app exemption list.
                 val pm = requireContext().packageManager
-                entries = packages.map { pkg ->
-                    val label = runCatching {
-                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
-                    "$label ($pkg)"
-                }.toTypedArray()
-                entryValues = packages.toTypedArray()
+                val apps = ConfigManager.scopePackages().sorted().mapNotNull { pkg ->
+                    val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+                        ?: return@mapNotNull null
+                    val systemFlag = android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+                        android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+                    if (info.flags and systemFlag != 0) return@mapNotNull null
+                    pkg to runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
+                }
+                entries = apps.map { (pkg, label) -> "$label ($pkg)" }.toTypedArray()
+                entryValues = apps.map { it.first }.toTypedArray()
                 summary = if (ConfigManager.strongBoxExempt.isEmpty()) {
                     getString(R.string.settings_hide_strongbox_exempt_summary)
                 } else {
