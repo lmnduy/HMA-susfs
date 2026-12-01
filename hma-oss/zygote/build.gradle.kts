@@ -95,13 +95,17 @@ fun addManagerApp(variant: String) {
 }
 
 zygisk {
-    // ABK STRONGBOX_APPSIDE_ABK: the keystore2 mask has to run in the hidden app's own process
-    // (keystore2 is asked over binder per process), so the module is injected into every process.
-    // ZygoteEntry still branches by uid: system_server keeps the full SystemServerHook set, every
-    // app gets AppSideHook, and all other system processes do nothing.  AppSideHook filters only
-    // when the package is in the hiding scope, the switch is on and the package is not exempt, so
-    // apps outside the scope keep the real StrongBox and the real service list.
-    packages(ZygoteLoader.ALL_PACKAGES)
+    // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set, and the detector packages
+    // additionally get AppSideHook (listServices + the keystore2 StrongBox mask).  ALL_PACKAGES was
+    // tried for the per-app keystore mask and reverted: loading this dex in every process made the
+    // boot take minutes and system_server died with "SuspendAll timeout" (LSPosed Pine hook) - too
+    // fragile.  Only the packages listed here receive the app-side mask.
+    packages(
+        ZygoteLoader.PACKAGE_SYSTEM_SERVER,
+        "com.eltavine.duckdetector",
+        "com.chunqiunativecheck",
+        "com.maple.detect",
+    )
 
     // module properties
     id = "hma_oss_zygisk"
