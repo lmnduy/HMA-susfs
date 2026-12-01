@@ -95,8 +95,11 @@ fun addManagerApp(variant: String) {
 }
 
 zygisk {
-    // inject to system_server
-    packages(ZygoteLoader.PACKAGE_SYSTEM_SERVER)
+    // ABK STRONGBOX_APPSIDE_ABK: inject into every process; ZygoteEntry branches by uid, so
+    // system_server keeps the full hook set and ordinary app processes install only AppSideHook
+    // (ServiceManager.listServices). The package scope used to be PACKAGE_SYSTEM_SERVER, which is
+    // why an app-side hook could never load.
+    packages(ZygoteLoader.ALL_PACKAGES)
 
     // module properties
     id = "hma_oss_zygisk"
