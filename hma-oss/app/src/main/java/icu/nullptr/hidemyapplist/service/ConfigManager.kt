@@ -121,6 +121,21 @@ object ConfigManager {
             saveConfig()
         }
 
+    /**
+     * ABK STRONGBOX_CONFIG_ABK: user-controlled replacement for the hardcoded StrongBox hiding.
+     *
+     * The system_server hook reads the flag from the pushed JsonConfig, the app-side
+     * listServices() filter reads the mirrored global setting (an app process cannot read
+     * /data/adb), and the SUSFS sync only emits the VINTF fragments while this is on.
+     */
+    var hideStrongBox: Boolean
+        get() = config.hideStrongBox
+        set(value) {
+            config.hideStrongBox = value
+            saveConfig()
+            publishStrongBoxSetting(value)
+        }
+
     var susfsSyncEnabled: Boolean
         get() = config.susfsSyncEnabled
         set(value) {
@@ -505,5 +520,21 @@ object ConfigManager {
     fun resetConfig() {
         config = JsonConfig()
         saveConfig()
+    }
+
+    /**
+     * ABK STRONGBOX_CONFIG_ABK: mirror the switch into Settings.Global.
+     *
+     * The app-side `listServices()` filter runs inside the target's own process (uid >= 10000), so
+     * it cannot read /data/adb; a global setting is the cheapest value both sides can see.  Writing
+     * needs root, so it goes through the same su channel the SUSFS sync already uses.
+     */
+    fun publishStrongBoxSetting(enabled: Boolean) {
+        val value = if (enabled) "1" else "0"
+        runCatching {
+            icu.nullptr.hidemyapplist.util.SuUtils.execPrivileged(
+                "settings put global ${icu.nullptr.hidemyapplist.common.StrongBoxSetting.GLOBAL_KEY} " + value,
+            )
+        }
     }
 }

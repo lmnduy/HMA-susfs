@@ -68,6 +68,16 @@ data class JsonConfig(
     var webViewProtection: Boolean = true,
 
     /**
+     * ABK STRONGBOX_CONFIG_ABK: hide StrongBox from the configured targets.
+     *
+     * When enabled the system_server feature hook answers "no StrongBox" to a target, the app-side
+     * listServices() filter drops the vendor StrongBox registrations, and the SUSFS sync hides the
+     * two VINTF fragments from those targets.  Off by default: nothing is hidden unless the user
+     * asks for it.
+     */
+    var hideStrongBox: Boolean = false,
+
+    /**
      * Enable ignorance of brand-level protections
      * It will be used in app data isolation for now
      */

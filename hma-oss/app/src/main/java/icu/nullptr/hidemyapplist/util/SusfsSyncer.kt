@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import icu.nullptr.hidemyapplist.MyApp
 import icu.nullptr.hidemyapplist.common.Constants
+import icu.nullptr.hidemyapplist.common.StrongBoxSetting
 import icu.nullptr.hidemyapplist.service.ConfigManager
 import icu.nullptr.hidemyapplist.service.ServiceClient
 import java.io.File
@@ -93,8 +94,13 @@ object SusfsSyncer {
         "/odm/etc/vintf/manifest/android.hardware.security.sharedsecret3-service.strongbox.nxp.xml",
     )
 
+    /**
+     * ABK STRONGBOX_CONFIG_ABK: the user switch in Settings decides whether the whole StrongBox
+     * disguise is active.  When it is off, no fragment is hidden and the hooks keep their normal
+     * answers.
+     */
     fun buildExtraPathsList(): List<String> =
-        (ConfigManager.susfsExtraPaths + STRONGBOX_VINTF_PATHS)
+        (ConfigManager.susfsExtraPaths + if (ConfigManager.hideStrongBox) STRONGBOX_VINTF_PATHS else emptyList())
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     /**
@@ -277,6 +283,9 @@ object SusfsSyncer {
             append("chmod 755 '$SUSFS_DIR' && ")
             append("chmod 644 '$PKGS_FILE' '$EXTRA_PATHS_FILE' '$TARGETS_FILE' '$ENABLED_FILE' && ")
             append("chmod 755 '$SCRIPT_FILE' && ")
+            // ABK STRONGBOX_CONFIG_ABK: keep the app-side filter in sync with the switch.
+            append("settings put global ${StrongBoxSetting.GLOBAL_KEY} ")
+            append(if (ConfigManager.hideStrongBox) "1 && " else "0 && ")
             append("sh '$SCRIPT_FILE'")
         }
 

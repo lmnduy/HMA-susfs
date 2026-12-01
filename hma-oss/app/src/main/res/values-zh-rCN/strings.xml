@@ -280,4 +280,6 @@
     <string name="settings_susfs_sync_info">列表与同步脚本保存在 %s\n开机时由模块脚本应用, 重启后内核态记录会被清空</string>
     <string name="settings_susfs_filled">已填充 %d 个包</string>
     <string name="settings_susfs_no_packages">没有可选择的包</string>
+    <string name="settings_hide_strongbox">隐藏 StrongBox</string>
+    <string name="settings_hide_strongbox_summary">对隐藏范围内的应用隐藏 StrongBox 能力：PackageManager 特性、ServiceManager 服务表以及厂商 VINTF 片段。范围外的应用不受影响。</string>
 </resources>

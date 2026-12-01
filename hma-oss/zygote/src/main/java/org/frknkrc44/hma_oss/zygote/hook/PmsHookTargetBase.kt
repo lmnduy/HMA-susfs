@@ -137,6 +137,8 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         if (returnValue.throwable != null) return
         if (returnValue.result != true) return
         if (featureName() != STRONGBOX_FEATURE) return
+        // ABK STRONGBOX_CONFIG_ABK: the user switch in Settings drives the whole disguise.
+        if (!config.hideStrongBox) return
 
         val callingUid = Binder.getCallingUid()
         if (callingUid == Constants.UID_SYSTEM) return

@@ -112,6 +112,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
                 "enableInternet" -> PrefManager.enableInternet == Constants.ENABLE_INTERNET_ON
                 "disableUpdate" -> PrefManager.disableUpdate
                 "webViewProtection" -> ConfigManager.webViewProtection
+                "hideStrongBox" -> ConfigManager.hideStrongBox
                 else -> throw IllegalArgumentException("Invalid key: $key")
             }
         }
@@ -157,6 +158,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
                 "voldAppDataIsolation" -> ConfigManager.altVoldAppDataIsolation = value
                 "skipSystemAppDataIsolation" -> ConfigManager.skipSystemAppDataIsolation = value
                 "webViewProtection" -> ConfigManager.webViewProtection = value
+                "hideStrongBox" -> ConfigManager.hideStrongBox = value
                 else -> throw IllegalArgumentException("Invalid key: $key")
             }
         }

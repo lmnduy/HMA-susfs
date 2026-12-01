@@ -95,7 +95,13 @@
             android:key="webViewProtection"
             app:singleLineTitle="false"
             android:title="@string/settings_webview_protection"
-            android:summary="@string/settings_webview_protection_summary" />
+            android:summary="@string/settings_webview_protection_summary" />        <SwitchPreferenceCompat
+            android:icon="@drawable/outline_shield_24"
+            android:key="hideStrongBox"
+            android:defaultValue="false"
+            app:singleLineTitle="false"
+            android:title="@string/settings_hide_strongbox"
+            android:summary="@string/settings_hide_strongbox_summary" />
         <Preference
             android:fragment="icu.nullptr.hidemyapplist.ui.fragment.SusfsSyncFragment"
             android:icon="@drawable/outline_shield_24"

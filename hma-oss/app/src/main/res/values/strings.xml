@@ -315,4 +315,6 @@
     <string name="settings_susfs_sync_info">Lists and the sync script are kept in %s\nThey are applied on boot by the module script, and they are dropped on reboot</string>
     <string name="settings_susfs_filled">Filled %d package(s)</string>
     <string name="settings_susfs_no_packages">No package to select</string>
+    <string name="settings_hide_strongbox">Hide StrongBox</string>
+    <string name="settings_hide_strongbox_summary">Report no StrongBox capability to the apps in the hiding scope: PackageManager feature, ServiceManager service list and the vendor VINTF fragments. Apps outside the scope keep the real capability.</string>
 </resources>

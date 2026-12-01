@@ -1,0 +1,16 @@
+package icu.nullptr.hidemyapplist.common
+
+/**
+ * ABK STRONGBOX_CONFIG_ABK: shared name of the "hide StrongBox" switch.
+ *
+ * The system_server hook reads the value from the pushed [JsonConfig]; the app-side
+ * `ServiceManager.listServices()` filter runs inside a target's own process, which cannot read
+ * /data/adb, so the manager mirrors the flag into Settings.Global under this key.  Both sides agree
+ * on the name through this object.
+ */
+object StrongBoxSetting {
+    const val GLOBAL_KEY = "hma_oss_hide_strongbox"
+
+    /** Shared preference key used by the settings screen. */
+    const val PREF_KEY = "hideStrongBox"
+}
