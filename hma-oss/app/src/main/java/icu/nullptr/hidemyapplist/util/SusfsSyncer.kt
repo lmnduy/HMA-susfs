@@ -297,6 +297,10 @@ object SusfsSyncer {
             append(if (ConfigManager.hideStrongBox) "1 && " else "0 && ")
             append("settings put global ${StrongBoxSetting.EXEMPT_GLOBAL_KEY} ")
             append("'" + ConfigManager.strongBoxExempt.joinToString(",") + "' && ")
+            // The app-side filter runs in every app process, so it needs to know which packages
+            // are actually in the hiding scope (the exemption list alone is not enough).
+            append("settings put global ${StrongBoxSetting.SCOPE_GLOBAL_KEY} ")
+            append("'" + ConfigManager.scopePackages().joinToString(",") + "' && ")
             append("sh '$SCRIPT_FILE'")
         }
 

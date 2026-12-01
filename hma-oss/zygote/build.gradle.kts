@@ -95,17 +95,13 @@ fun addManagerApp(variant: String) {
 }
 
 zygisk {
-    // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set; only the detector packages
-    // below additionally get AppSideHook (ServiceManager.listServices). ALL_PACKAGES was wrong:
-    // it injected into com.android.phone/com.android.bluetooth (uid 1001+) too, those processes
-    // entered SystemServerHook, the "package" binder could not be cast to IPackageManager and they
-    // crashed - which pushed LSPosed into safe mode.
-    packages(
-        ZygoteLoader.PACKAGE_SYSTEM_SERVER,
-        "com.eltavine.duckdetector",
-        "com.chunqiunativecheck",
-        "com.maple.detect",
-    )
+    // ABK STRONGBOX_APPSIDE_ABK: the keystore2 mask has to run in the hidden app's own process
+    // (keystore2 is asked over binder per process), so the module is injected into every process.
+    // ZygoteEntry still branches by uid: system_server keeps the full SystemServerHook set, every
+    // app gets AppSideHook, and all other system processes do nothing.  AppSideHook filters only
+    // when the package is in the hiding scope, the switch is on and the package is not exempt, so
+    // apps outside the scope keep the real StrongBox and the real service list.
+    packages(ZygoteLoader.ALL_PACKAGES)
 
     // module properties
     id = "hma_oss_zygisk"
@@ -132,3 +128,4 @@ dependencies {
 
     implementation(androidvmtools.sun.cleaner)
 }
+

@@ -1,5 +1,6 @@
 package org.frknkrc44.hma_oss.zygote;
 
+import static org.frknkrc44.hma_oss.zygote.util.Logcat.logDLegacy;
 import static org.frknkrc44.hma_oss.zygote.util.Logcat.logELegacy;
 import static org.frknkrc44.hma_oss.zygote.util.Logcat.logILegacy;
 
@@ -27,7 +28,8 @@ public class ZygoteEntry {
     @DoNotObfuscate
     @DoNotShrink
     public static void main() throws Throwable {
-        logILegacy(TAG, String.format("Injected into %s - %s", ZygoteLoader.getPackageName(), BuildConfig.APP_VERSION_NAME));
+        // DEBUG level: the module now loads in every process, so an INFO line per app is noise.
+        logDLegacy(TAG, String.format("Injected into %s - %s", ZygoteLoader.getPackageName(), BuildConfig.APP_VERSION_NAME));
 
         // ABK STRONGBOX_APPSIDE_ABK: the injection scope is system_server plus the detector
         // packages, so uid 1000 is system_server by construction.  Do NOT probe

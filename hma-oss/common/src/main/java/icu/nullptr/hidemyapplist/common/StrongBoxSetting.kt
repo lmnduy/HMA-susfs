@@ -14,6 +14,9 @@ object StrongBoxSetting {
     /** ABK STRONGBOX_CONFIG_ABK: comma separated packages that keep the real capability. */
     const val EXEMPT_GLOBAL_KEY = "hma_oss_strongbox_exempt"
 
+    /** ABK STRONGBOX_CONFIG_ABK: comma separated packages that currently sit in the hiding scope. */
+    const val SCOPE_GLOBAL_KEY = "hma_oss_strongbox_scope"
+
     /** Shared preference key used by the settings screen. */
     const val PREF_KEY = "hideStrongBox"
 
