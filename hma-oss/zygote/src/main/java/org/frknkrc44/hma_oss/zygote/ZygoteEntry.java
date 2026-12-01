@@ -29,22 +29,14 @@ public class ZygoteEntry {
     public static void main() throws Throwable {
         logILegacy(TAG, String.format("Injected into %s - %s", ZygoteLoader.getPackageName(), BuildConfig.APP_VERSION_NAME));
 
-        // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set; the detector packages
-        // get exactly one app-side hook (ServiceManager.listServices), because that call is
-        // process-local and can never be filtered from system_server.
-        //
-        // Everything else is left untouched on purpose.  While this was ALL_PACKAGES, uid 1000
-        // processes other than system_server (com.android.phone, bluetooth, ...) also reached
-        // SystemServerHook.init(), failed to cast the "package" binder to IPackageManager and died
-        // with a FATAL EXCEPTION, which is what pushed LSPosed into safe mode.
+        // ABK STRONGBOX_APPSIDE_ABK: the injection scope is system_server plus the detector
+        // packages, so uid 1000 is system_server by construction.  Do NOT probe
+        // ActivityThread.currentProcessName(): the entry runs from premain, before ActivityThread
+        // exists, and the null it returns silently skipped SystemServerHook (HMA then showed the
+        // module as inactive).
         int uid = android.os.Process.myUid();
-        String processName = null;
-        try {
-            processName = android.app.ActivityThread.currentProcessName();
-        } catch (Throwable ignored) {
-        }
 
-        if (uid == 1000 && "system_server".equals(processName)) {
+        if (uid == 1000) {
             try {
                 SystemServerHook.init();
                 logILegacy(TAG, "Done");

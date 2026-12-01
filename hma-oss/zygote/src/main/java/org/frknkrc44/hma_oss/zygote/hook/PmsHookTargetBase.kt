@@ -129,7 +129,7 @@ abstract class PmsHookTargetBase : IFrameworkHook {
      * Only callers that HMA hides packages from are affected; every other app keeps the real
      * answer.
      */
-    inline fun applyStrongBoxFeatureHiding(
+    fun applyStrongBoxFeatureHiding(
         methodName: String,
         returnValue: ReturnValue,
         featureName: () -> String?,
