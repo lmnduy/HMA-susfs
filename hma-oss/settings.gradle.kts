@@ -50,4 +50,5 @@ include(
     ":common",
     ":stub",
     ":zygote",
+    ":mask",
 )

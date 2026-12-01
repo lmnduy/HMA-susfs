@@ -100,6 +100,12 @@ jobs:
           rm -rf "$GITHUB_WORKSPACE/hma-oss/zygote/build/outputs/magisk"
           ./gradlew --no-daemon ":zygote:assemble${{ inputs.build_type == 'debug' && 'Debug' || 'Release' }}"
 
+      - name: Build StrongBox mask module
+        working-directory: ${{ github.workspace }}/hma-oss
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon ":mask:assemble${{ inputs.build_type == 'debug' && 'Debug' || 'Release' }}"
+
       - name: Collect artifacts
         run: |
           set -euo pipefail
@@ -107,9 +113,25 @@ jobs:
           VARIANT="${{ inputs.build_type == 'debug' && 'debug' || 'release' }}"
           find "$GITHUB_WORKSPACE/hma-oss/app/build/outputs/apk/$VARIANT" -name '*.apk' -exec cp -v {} out/ \;
           find "$GITHUB_WORKSPACE/hma-oss/zygote/build/outputs/magisk/$VARIANT" -name '*.zip' -exec cp -v {} out/ \;
+          find "$GITHUB_WORKSPACE/hma-oss/mask/build/outputs/magisk/$VARIANT" -name '*.zip' -exec cp -v {} out/ \;
           cp -v "$WORK/out/ksu_susfs" out/ksu_susfs
           ls -l out
 
+      - name: Bundle the mask module into the HMA module
+        run: |
+          set -euo pipefail
+          HMA_ZIP=$(ls out/HMA-OSS-ZYGISK-*.zip | head -1)
+          MASK_ZIP=$(ls out/HMA-STRONGBOX-MASK-*.zip | head -1)
+          WORK=$(mktemp -d)
+          mkdir -p "$WORK/root/maskmodule" "$WORK/root/customize.d"
+          unzip -q "$MASK_ZIP" -d "$WORK/root/maskmodule"
+          cp -f "$GITHUB_WORKSPACE/hma-oss/mask/install/customize.d/50-install-strongbox-mask.sh" \
+                "$WORK/root/customize.d/"
+          chmod +x "$WORK/root/customize.d/50-install-strongbox-mask.sh"
+          ( cd "$WORK/root" && zip -qr "$OLDPWD/$HMA_ZIP" . )
+          rm -f "$MASK_ZIP"
+          echo "- bundled the mask module into $HMA_ZIP"
+          unzip -l "$HMA_ZIP" | tail -5
       - uses: actions/upload-artifact@v4
         with:
           name: hma-susfs-apk-and-module
