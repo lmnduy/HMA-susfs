@@ -79,8 +79,23 @@ object SusfsSyncer {
      */
     fun buildPkgsList(): List<String> = emptyList()
 
+    /**
+     * ABK STRONGBOX_VINTF_ABK: the two vendor VINTF fragments that declare the StrongBox HALs.
+     *
+     * Duck Detector compares four StrongBox declaration sources (VINTF, PackageManager,
+     * ServiceManager, Keystore2). The system_server feature hook, the app-side listServices filter
+     * and Keystore2 cover three of them; hiding these two files from the target apps makes the
+     * VINTF source agree as well. Only targets lose the files; every other app keeps them, and the
+     * default KeyMint manifest Duck reads for its version check is a different file.
+     */
+    private val STRONGBOX_VINTF_PATHS = listOf(
+        "/odm/etc/vintf/manifest/android.hardware.security.keymint3-service.strongbox.nxp.xml",
+        "/odm/etc/vintf/manifest/android.hardware.security.sharedsecret3-service.strongbox.nxp.xml",
+    )
+
     fun buildExtraPathsList(): List<String> =
-        ConfigManager.susfsExtraPaths.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        (ConfigManager.susfsExtraPaths + STRONGBOX_VINTF_PATHS)
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     /**
      * ABK LIVE_PKGS_ABK: enumerate the installed packages from PackageManager.
