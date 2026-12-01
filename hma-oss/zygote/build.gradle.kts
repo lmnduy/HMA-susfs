@@ -95,11 +95,17 @@ fun addManagerApp(variant: String) {
 }
 
 zygisk {
-    // ABK STRONGBOX_APPSIDE_ABK: inject into every process; ZygoteEntry branches by uid, so
-    // system_server keeps the full hook set and ordinary app processes install only AppSideHook
-    // (ServiceManager.listServices). The package scope used to be PACKAGE_SYSTEM_SERVER, which is
-    // why an app-side hook could never load.
-    packages(ZygoteLoader.ALL_PACKAGES)
+    // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set; only the detector packages
+    // below additionally get AppSideHook (ServiceManager.listServices). ALL_PACKAGES was wrong:
+    // it injected into com.android.phone/com.android.bluetooth (uid 1001+) too, those processes
+    // entered SystemServerHook, the "package" binder could not be cast to IPackageManager and they
+    // crashed - which pushed LSPosed into safe mode.
+    packages(
+        ZygoteLoader.PACKAGE_SYSTEM_SERVER,
+        "com.eltavine.duckdetector",
+        "com.chunqiunativecheck",
+        "com.maple.detect",
+    )
 
     // module properties
     id = "hma_oss_zygisk"
