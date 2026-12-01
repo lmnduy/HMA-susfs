@@ -6,6 +6,7 @@ import org.frknkrc44.hma_oss.zygote.service.BulkHooker
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logD
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logE
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
+import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgument
 
 /**
  * ABK STRONGBOX_APPSIDE_ABK: the hooks HMA installs in ordinary app processes.
@@ -75,7 +76,9 @@ object AppSideHook {
                 val level = frame.getArgument(1) as? Int ?: return@hookAfter
                 if (level != SECURITY_LEVEL_STRONGBOX) return@hookAfter
                 returnValue.result = null
-                returnValue.throwable = android.os.ServiceSpecificException(
+                // Built reflectively: the module compiles against the trimmed stub project, which
+                // does not carry android.os.ServiceSpecificException.
+                returnValue.throwable = serviceSpecificException(
                     HARDWARE_TYPE_UNAVAILABLE,
                     "StrongBox is not available",
                 )
@@ -116,6 +119,15 @@ object AppSideHook {
             // Keep the previous value: a settings provider hiccup must not flip the filter.
         }
         return lastMasked
+    }
+
+    private fun serviceSpecificException(code: Int, message: String): Throwable? = try {
+        val clazz = Class.forName("android.os.ServiceSpecificException")
+        clazz.getConstructor(Int::class.javaPrimitiveType, String::class.java)
+            .newInstance(code, message) as Throwable
+    } catch (failure: Throwable) {
+        logE(TAG, failure) { "cannot build ServiceSpecificException($code)" }
+        null
     }
 
     private fun csv(cr: android.content.ContentResolver, key: String): Set<String> =
