@@ -1,5 +1,5 @@
 import com.v7878.zygisk.gradle.ZygoteLoader
-import java.util.Locale
+import kotlin.io.path.Path
 
 plugins {
     alias(libs.plugins.agp.app)
@@ -12,6 +12,16 @@ android {
 
     defaultConfig {
         applicationId = namespace
+    }
+
+    sourceSets {
+        getByName("main") {
+            java {
+                // The Hooks/HookTransformer classes come from the vendored vmtools sources, the
+                // same way the main zygote module picks them up.
+                srcDirs(Path(rootDir.path, "external", "AndroidVMTools", "src", "main", "java"))
+            }
+        }
     }
 }
 
