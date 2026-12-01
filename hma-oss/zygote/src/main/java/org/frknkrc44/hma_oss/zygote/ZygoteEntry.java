@@ -29,6 +29,18 @@ public class ZygoteEntry {
     public static void main() throws Throwable {
         logILegacy(TAG, String.format("Injected into %s - %s", ZygoteLoader.getPackageName(), BuildConfig.APP_VERSION_NAME));
 
+        // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set; ordinary app
+        // processes get exactly one app-side hook (ServiceManager.listServices), because that
+        // call is process-local and can never be filtered from system_server.
+        if (android.os.Process.myUid() >= 10000) {
+            try {
+                AppSideHook.INSTANCE.init();
+            } catch (Throwable th) {
+                logELegacy(TAG, "An exception occurred while AppSideHook init", th);
+            }
+            return;
+        }
+
         try {
             SystemServerHook.init();
             logILegacy(TAG, "Done");
