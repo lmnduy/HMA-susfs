@@ -15,6 +15,11 @@ import java.util.concurrent.atomic.AtomicReference
 
 abstract class PmsHookTargetBase : IFrameworkHook {
 
+    internal companion object {
+        // ABK STRONGBOX_APPSIDE_ABK: the feature Duck Detector reads through PackageManager.
+        const val STRONGBOX_FEATURE = "android.hardware.strongbox_keystore"
+    }
+
     @PublishedApi
     internal val lastFilteredApp: AtomicReference<String?> = AtomicReference(null)
 
@@ -114,4 +119,34 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         dataHolder.putHideUidPermission(callingUid, targetUid, hide)
         return hide
     }
+
+    /**
+     * ABK STRONGBOX_APPSIDE_ABK: make a target app see the device as "no StrongBox".
+     *
+     * Duck Detector cross-checks PackageManager's feature against VINTF, the ServiceManager table
+     * and Keystore2.  The service table is filtered app-side and Keystore2 already answers
+     * HARDWARE_TYPE_UNAVAILABLE for scooped packages, so the feature is the remaining declaration.
+     * Only callers that HMA hides packages from are affected; every other app keeps the real
+     * answer.
+     */
+    inline fun applyStrongBoxFeatureHiding(
+        methodName: String,
+        returnValue: ReturnValue,
+        featureName: () -> String?,
+    ) {
+        if (returnValue.throwable != null) return
+        if (returnValue.result != true) return
+        if (featureName() != STRONGBOX_FEATURE) return
+
+        val callingUid = Binder.getCallingUid()
+        if (callingUid == Constants.UID_SYSTEM) return
+        if (!callerIsTarget(callingUid)) return
+
+        returnValue.result = false
+        logI(TAG) { "@$methodName hid $STRONGBOX_FEATURE from $callingUid" }
+    }
+
+    /** True when any package of [callingUid] is in HMA's scope (i.e. it is a hidden-from target). */
+    fun callerIsTarget(callingUid: Int): Boolean =
+        getCallingApps(pms, callingUid).any { config.scope[it] != null }
 }

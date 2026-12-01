@@ -48,6 +48,18 @@ class PmsHookTarget34 : PmsHookTarget33() {
                     }
                 }
             }
+
+            // ABK STRONGBOX_APPSIDE_ABK: hide the StrongBox feature from the same targets.
+            hookAfter(
+                "com.android.server.pm.IPackageManagerBase",
+                "hasSystemFeature",
+                2,
+            ) { methodName, frame, returnValue ->
+                if (frame.getArgumentType(1) != String::class.java) return@hookAfter
+                applyStrongBoxFeatureHiding(methodName, returnValue) {
+                    frame.getArgument(1) as? String
+                }
+            }
         }
 
         hooker.apply {
