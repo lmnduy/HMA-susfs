@@ -47,6 +47,7 @@ import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget31
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget33
 import org.frknkrc44.hma_oss.zygote.hook.PmsHookTarget34
 import org.frknkrc44.hma_oss.zygote.hook.PmsPackageEventsHook
+import org.frknkrc44.hma_oss.zygote.hook.ServiceManagerHook
 import org.frknkrc44.hma_oss.zygote.hook.ZygoteHook
 import org.frknkrc44.hma_oss.zygote.util.BrowserUtils.getDefaultBrowser
 import org.frknkrc44.hma_oss.zygote.util.BrowserUtils.getWebviewProvider
@@ -361,6 +362,7 @@ class HMAService(val pms: IPackageManager, val pmn: Any?) : IHMAService.Stub() {
         frameworkHooks.add(AccessibilityHook())
         frameworkHooks.add(ContentProviderHook())
         frameworkHooks.add(ImmHook())
+        frameworkHooks.add(ServiceManagerHook())
         frameworkHooks.add(ZygoteHook())
 
         frameworkHooks.forEach(IFrameworkHook::load)
