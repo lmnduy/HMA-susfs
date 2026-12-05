@@ -477,6 +477,17 @@ class SettingsFragment : Fragment(R.layout.fragment_settings), PreferenceFragmen
                 }
             }
 
+            // ABK STRONGBOX_DECLARATION_ABK: the StrongBox entry is removed from the system feature
+            // map while system_server boots, so the declaration half of the disguise only changes
+            // after a restart.  The per-app services and VINTF hiding still applies immediately.
+            findPreference<SwitchPreferenceCompat>("hideStrongBox")?.apply {
+                setOnPreferenceChangeListener { _, _ ->
+                    showNeedRebootToast()
+
+                    true
+                }
+            }
+
             // ABK STRONGBOX_CONFIG_ABK: the exemption list is built from the current scope, so the
             // user only ever picks among apps that are already in the hiding list.
             findPreference<MultiSelectListPreference>("strongBoxExempt")?.apply {

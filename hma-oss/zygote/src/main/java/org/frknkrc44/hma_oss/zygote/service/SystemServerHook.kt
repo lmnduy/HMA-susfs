@@ -7,6 +7,7 @@ import com.v7878.r8.annotations.DoNotShrink
 import com.v7878.unsafe.Reflection.getDeclaredMethod
 import com.v7878.unsafe.invoke.Transformers
 import com.v7878.vmtools.Hooks
+import org.frknkrc44.hma_oss.zygote.hook.StrongBoxDeclarationHook
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logD
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logE
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
@@ -33,6 +34,11 @@ object SystemServerHook {
         logV(TAG) { "Class loader found: $loader" }
 
         classLoader = loader
+
+        // ABK STRONGBOX_DECLARATION_ABK: install the SystemConfig feature hook here, on the
+        // injection thread.  The waiter below only starts once the `package` service exists, and by
+        // then PackageManagerService has already copied the feature map this hook has to change.
+        StrongBoxDeclarationHook.install()
 
         thread {
             val pms = waitForService(PACKAGE_MANAGER_SERVICE) as IPackageManager

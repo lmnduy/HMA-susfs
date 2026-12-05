@@ -2,6 +2,29 @@
 
 本仓库包含 SUSFS per-target 隐藏的内核补丁、`ksu_susfs` CLI 构建，以及 HMA-OSS 设备侧同步脚本。
 条目按日期倒序，按「修复 / 新增 / 文档 / 构建」分类。
+## 2026-12-05
+
+### 新增
+
+- **StrongBox：移植 OhMyKeymint 的「系统不再声明 keystore2」逻辑。**
+  OhMyKeymint 的 `omk.strongbox.StrongBoxFeatureMask` 在 system_server 里挂
+  `com.android.server.SystemConfig#getAvailableFeatures()`，把
+  `android.hardware.strongbox_keystore` 从返回的特性表里删掉。`PackageManagerService` 启动时复制的
+  就是这张表，所以系统在特性层面不再声明 StrongBox：任何调用方（含 shell）的
+  `hasSystemFeature()` 都是 false，`getSystemAvailableFeatures()` 与 `pm list features` 也不再列出它。
+  本次把它搬进 HMA 自己的 zygote 模块，与现有开关联动：
+  - 新增 `StrongBoxDeclarationHook`，在 `SystemServerHook.onSystemServer()` 里装机，位置必须在
+    **`PackageManagerService` 启动之前**；放到后台等 `package` 服务的线程里就太晚了，那时特性表已经
+    被复制，之后再删也不会生效。
+  - 开关沿用现有的 `hideStrongBox`。system_server 此刻还读不到管理器的 provider，所以直接读它自己写
+    的 `/data/misc/hide_my_applist_*/config.json`（带 `configVersion` 校验），读取或解析失败一律
+    fail-open：不隐藏，不会因此开不了机。
+  - 特性表是开机快照，**切换开关后需要重启**；设置页拨动该开关会提示重启（`ServiceManager` 与 VINTF
+    两条仍是 per-target，立即生效）。
+  - 豁免名单继续有效：被豁免的应用在 `hasSystemFeature()` 上恢复 `true`；其余应用看到的是「系统没有
+    StrongBox」，与 VINTF、服务表两条一致。
+  - 只动声明层，TEE 与 StrongBox HAL 本身不受影响。
+
 ## 2026-11-30
 
 ### 修复

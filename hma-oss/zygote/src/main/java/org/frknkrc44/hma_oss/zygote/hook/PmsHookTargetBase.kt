@@ -128,6 +128,10 @@ abstract class PmsHookTargetBase : IFrameworkHook {
      * HARDWARE_TYPE_UNAVAILABLE for scooped packages, so the feature is the remaining declaration.
      * Only callers that HMA hides packages from are affected; every other app keeps the real
      * answer.
+     *
+     * ABK STRONGBOX_DECLARATION_ABK: once [StrongBoxDeclarationHook] has removed the entry from the
+     * system feature map the answer is already false for everyone, so this method only has to put
+     * the exemption back: an app the user asked to keep StrongBox for must still see it.
      */
     fun applyStrongBoxFeatureHiding(
         methodName: String,
@@ -135,7 +139,6 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         featureName: () -> String?,
     ) {
         if (returnValue.throwable != null) return
-        if (returnValue.result != true) return
         if (featureName() != STRONGBOX_FEATURE) return
         // ABK STRONGBOX_CONFIG_ABK: the user switch in Settings drives the whole disguise.
         if (!config.hideStrongBox) return
@@ -143,8 +146,17 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         val callingUid = Binder.getCallingUid()
         if (callingUid == Constants.UID_SYSTEM) return
         if (!callerIsTarget(callingUid)) return
+
         // ABK STRONGBOX_CONFIG_ABK: the per-app escape hatch wins over the global switch.
-        if (callerIsStrongBoxExempt(callingUid)) return
+        if (callerIsStrongBoxExempt(callingUid)) {
+            if (returnValue.result != true && StrongBoxDeclarationHook.wasRemovedFromSystemMap()) {
+                returnValue.result = true
+                logI(TAG) { "@$methodName kept $STRONGBOX_FEATURE for exempt caller $callingUid" }
+            }
+            return
+        }
+
+        if (returnValue.result != true) return
 
         returnValue.result = false
         logI(TAG) { "@$methodName hid $STRONGBOX_FEATURE from $callingUid" }
