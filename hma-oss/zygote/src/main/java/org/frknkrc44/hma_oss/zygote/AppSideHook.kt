@@ -5,16 +5,23 @@ import icu.nullptr.hidemyapplist.common.StrongBoxSetting
 import org.frknkrc44.hma_oss.zygote.service.BulkHooker
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logE
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
+import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgument
 
 /**
- * ABK STRONGBOX_APPSIDE_ABK: the only hook HMA installs in ordinary app processes.
+ * ABK STRONGBOX_APPSIDE_ABK: the hooks HMA installs in ordinary app processes.
  *
- * `ServiceManager.listServices()` is answered by servicemanager, which has no per-caller filter,
- * and the call itself is local to the app process, so a system_server-side hook can never see it.
- * This entry installs a single app-side hook that removes the vendor StrongBox registrations from
- * the returned array.  `ServiceManager.getService()` is left alone, so applications that use
- * StrongBox by name keep working; only enumeration ("does this device have StrongBox?") stops
- * seeing it.
+ * Two calls cannot be answered by system_server and are local to the calling process:
+ *
+ *  * `ServiceManager.listServices()` is answered by servicemanager, which has no per-caller
+ *    filter, so the vendor StrongBox registrations are removed from the returned array.
+ *  * `IKeystoreService$Stub$Proxy.getSecurityLevel(STRONGBOX)` asks keystore2 itself.  For a masked
+ *    app it now answers the same `HARDWARE_TYPE_UNAVAILABLE` (-68) a device without a StrongBox
+ *    KeyMint would produce, instead of handing out the real StrongBox interface.  This is the
+ *    declaration Duck Detector reads as "Keystore2=true"; the other three sources (VINTF,
+ *    PackageManager, ServiceManager) are hidden elsewhere, so masking this one keeps them agreeing.
+ *
+ * `getService()`, the TEE security level and every other keystore transaction stay untouched, so an
+ * app that really uses StrongBox by name (and is exempt) keeps working.
  *
  * ABK STRONGBOX_CONFIG_ABK: both the global switch and the per-app exemption list are mirrored into
  * Settings.Global by the manager (an app process cannot read /data/adb).  The filter is off when the
@@ -25,6 +32,15 @@ object AppSideHook {
     private const val TAG = "HMA-AppSideHook"
 
     private const val SERVICE_MANAGER_CLASS = "android.os.ServiceManager"
+
+    private const val KEYSTORE_SERVICE_CLASS = "android.system.keystore2.IKeystoreService"
+    private const val KEYSTORE_PROXY_CLASS = "$KEYSTORE_SERVICE_CLASS\$Stub\$Proxy"
+    private const val GET_SECURITY_LEVEL = "getSecurityLevel"
+
+    private const val SECURITY_LEVEL_STRONGBOX = 2
+
+    /** KeyMint's KM_ERROR_HARDWARE_TYPE_UNAVAILABLE, surfaced as a ServiceSpecificException. */
+    private const val HARDWARE_TYPE_UNAVAILABLE = -68
 
     private val STRONGBOX_SERVICES = setOf(
         "android.hardware.security.keymint.IKeyMintDevice/strongbox",
@@ -54,16 +70,48 @@ object AppSideHook {
                 }
             }
 
-            logI(TAG) { "listServices hook installed in uid ${android.os.Process.myUid()}" }
+            // Only the StrongBox security level is masked; the TEE level keeps answering normally,
+            // so ordinary keystore use in a masked app is unaffected.
+            hooker.hookAfter(KEYSTORE_PROXY_CLASS, GET_SECURITY_LEVEL, 1) {
+                    methodName, frame, returnValue ->
+                if (returnValue.throwable != null) return@hookAfter
+                if (!strongBoxHidingEnabled()) return@hookAfter
+                if (frame.getArgument(1) as? Int != SECURITY_LEVEL_STRONGBOX) return@hookAfter
+                val unavailable = serviceSpecificException(
+                    HARDWARE_TYPE_UNAVAILABLE,
+                    "StrongBox is not available",
+                ) ?: return@hookAfter
+                returnValue.result = null
+                returnValue.throwable = unavailable
+                logI(TAG) {
+                    "@$methodName reported StrongBox as unavailable to uid " +
+                        android.os.Process.myUid()
+                }
+            }
+
+            logI(TAG) { "app-side hooks installed in uid ${android.os.Process.myUid()}" }
         } catch (failure: Throwable) {
             logE(TAG, failure) { "app-side hook failed to install" }
         }
     }
 
     /**
+     * Builds `android.os.ServiceSpecificException` reflectively: it is hidden API and the module
+     * compiles against the trimmed stub project, which does not carry it.
+     */
+    private fun serviceSpecificException(code: Int, message: String): Throwable? = try {
+        Class.forName("android.os.ServiceSpecificException")
+            .getConstructor(Int::class.javaPrimitiveType, String::class.java)
+            .newInstance(code, message) as Throwable
+    } catch (failure: Throwable) {
+        logE(TAG, failure) { "cannot build ServiceSpecificException($code)" }
+        null
+    }
+
+    /**
      * Reads the mirrored switch and exemption list, cached for a couple of seconds so a burst of
-     * listServices() calls does not hit the settings provider every time.  A failed read keeps the
-     * previous answer.
+     * calls does not hit the settings provider every time.  A failed read keeps the previous
+     * answer.
      */
     private fun strongBoxHidingEnabled(): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()

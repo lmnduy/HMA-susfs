@@ -25,6 +25,33 @@
     StrongBox」，与 VINTF、服务表两条一致。
   - 只动声明层，TEE 与 StrongBox HAL 本身不受影响。
 
+- **StrongBox：接管 keystore2 的 `getSecurityLevel(STRONGBOX)`，不再依赖 OhMyKeymint 兜底。**
+  上一版只把 VINTF / PackageManager / ServiceManager 三个声明源压成 false，Duck Detector 仍报
+  `StrongBox support checks did not agree … Keystore2=true`：它直接向 keystore2 要 StrongBox 安全级别，
+  拿到真实接口。本次在 app 侧补上第四项：
+  - `AppSideHook` 新增 `IKeystoreService$Stub$Proxy#getSecurityLevel(int)` 的 hook：参数等于
+    `SECURITY_LEVEL_STRONGBOX(2)` 且本应用在隐藏范围内时，抛恰好是
+    `android.os.ServiceSpecificException`、`errorCode = -68` 的异常，与「本机没有 StrongBox KeyMint」
+    时 keystore2 的答案完全一致（检测器按类名 + `errorCode` 识别）。该异常是隐藏 API，反射构造。
+  - **只掩 StrongBox 级别**：TEE 级别、`getKeyEntry`、`generateKey`、grant 等其它事务保持真实，
+    普通 Keystore 用途不受影响。
+  - 开关与豁免沿用 `hideStrongBox` / `strongBoxExempt`（经 `Settings.Global` 镜像到 app 进程）；
+    豁免的应用完全跳过这一条。
+  - 仍受注入范围限制：只有被 Zygisk 注入的目标应用才有这条 hook；原生 raw binder 不受覆盖。
+  - 从此 StrongBox 伪装的四个声明源全部在 HMA 内闭环，OhMyKeymint 的 `mask_strongbox_feature`
+    可以关闭，OMK 升级不会再影响这套伪装。
+
+### 文档
+
+- 新增 `docs/STRONGBOX.md`：四个声明源、每个源对应的实现与粒度、开关语义、
+  时机约束（`SystemConfig` 必须在 PMS 启动前 hook；删表项是全局的、需重启）与验收命令。
+
+### 构建
+
+- 2026-12-05 实测（Redmi K80 / zorn，Duck Detector 2026.12.01）：开关打开、
+  OhMyKeymint `mask_strongbox_feature` 关闭，扫描结果 **0 危险**，StrongBox 四项一致为 false；
+  `pm list features | grep -i strongbox` 为空。
+
 ## 2026-11-30
 
 ### 修复

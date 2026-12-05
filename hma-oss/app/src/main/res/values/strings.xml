@@ -316,7 +316,7 @@
     <string name="settings_susfs_filled">Filled %d package(s)</string>
     <string name="settings_susfs_no_packages">No package to select</string>
     <string name="settings_hide_strongbox">Hide StrongBox</string>
-    <string name="settings_hide_strongbox_summary">Report no StrongBox capability to the apps in the hiding scope (ServiceManager service list and vendor VINTF fragments) and remove the StrongBox declaration from the system feature list itself, which applies to every app. Restart the device after changing this switch. Apps listed below keep the real capability.</string>
+    <string name="settings_hide_strongbox_summary">Report no StrongBox capability to the apps in the hiding scope (ServiceManager service list, vendor VINTF fragments and keystore2\'s StrongBox security level) and remove the StrongBox declaration from the system feature list itself, which applies to every app. Restart the device after changing this switch. Apps listed below keep the real capability.</string>
     <string name="settings_hide_strongbox_exempt">Keep StrongBox for these apps</string>
     <string name="settings_hide_strongbox_exempt_summary">These apps in the hiding scope keep the real StrongBox capability: they are still hidden in every other respect, only the StrongBox disguise is skipped.</string>
 </resources>
