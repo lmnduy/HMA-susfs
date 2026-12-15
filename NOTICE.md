@@ -35,7 +35,7 @@
 | 上游 | https://gitlab.com/simonpunk/susfs4ksu |
 | 许可 | **GPL-2.0** |
 | 用法 | 仅作为**构建输入**：clone 到工作目录后打补丁，本仓库不附带其源码副本 |
-| 版本 | `gki-android14-6.1` @ `5192aa2d…`，见 `upstream/susfs.env` |
+| 版本 | `gki-android14-6.1` @ `fda3dab…`，见 `upstream/susfs.env` |
 
 ## 3. KernelSU / BakaSU
 
@@ -48,7 +48,7 @@
 ## 4. ABK（Action-Build-Kernel）
 
 - 项目：`lmnduy/ABK`
-- 本仓库 `patches/` 中的 `60_add_per_uid_sus_path.patch` 与 `patch_susfs_*.py`
+- 本仓库 `patches/` 中的 `abk_susfs_v240.patch`（由 ABK 的旧补丁集三方合并整理而来）与 `patch_susfs_*.py`
   来自该项目的补丁集；**内核构建仍在 ABK 内完成**，本仓库只负责 CLI / APK / 模块。
 
 ## 5. 构建与工具链
@@ -59,9 +59,9 @@
 
 ## 6. 本项目新增的部分（不属于任何上游）
 
-- `CMD_SUSFS_ADD_HIDDEN_UID_FROM = 0x55556` 的 per-target uid 表、
+- `CMD_SUSFS_ADD_HIDDEN_UID_FROM = 0x55559` 的 per-target uid 表、
   `susfs_uid_is_hidden_from(uid, caller)`、`ksu_susfs add_hidden_uid_from <uid> <target>`
-- `patch_susfs_hidden_uid_from.py`、`patch_hide_from_cli_only.py`、`apply-all.sh`
+- `abk_susfs_v240.patch`、`patch_susfs_hidden_uid_from.py`、`apply-all.sh`
 - `device/hma_late_sync.sh`
 - `cli/build-cli.sh`、两个 GitHub Actions 工作流、文档
 

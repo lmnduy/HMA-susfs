@@ -86,6 +86,21 @@ susfs_load_policy_file()            （内核）建表 + 置位 + 投 loop 队�
 - 内核保持在 `490614b`（干净版，无诊断、无重建），见 `known-good-kernel-mount-consistency-2026-11-23`。
 
 修复草案（已回退）记录在 ABK `docs/susfs-sync.md` §3.6，需要时可重新取用。
+## 同步时 per-target 被跳过
+
+如果 app 点“同步”后显示完成，但春秋仍报「隐藏应用列表已生效」，先看 app 日志/手动跑：
+
+```sh
+sh /data/adb/hma_susfs/sync.sh 2>&1 | tail -20
+su -c '/data/adb/hma_susfs/bin/ksu_susfs add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0; echo rc=$?'
+```
+
+- 出现 `does not support add_sus_path_hide_from (kernel too old?)` 或 probe 返回 `rc=126`
+  （日志 `CMD: '0x55554', SUSFS operation not supported`）：说明手里的 `ksu_susfs` 仍发旧命令号。
+  SUSFS 2.4.0 起内核使用 `0x55557/0x55558/0x55559`，请用本仓库新构建的 `ksu_susfs`
+  （`ksu_susfs-per-target` artifact）替换 `/data/adb/hma_susfs/bin/ksu_susfs` 并重跑同步；
+- probe 返回 `rc=0` 后再复测；若仍是旧残留，重启一次再判定（见上一节“操作约定”）。
+
 ## 云编译
 
 

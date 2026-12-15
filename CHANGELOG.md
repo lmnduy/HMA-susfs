@@ -2,6 +2,27 @@
 
 本仓库包含 SUSFS per-target 隐藏的内核补丁、`ksu_susfs` CLI 构建，以及 HMA-OSS 设备侧同步脚本。
 条目按日期倒序，按「修复 / 新增 / 文档 / 构建」分类。
+## 2026-12-15
+
+### 升级
+
+- SUSFS pin 更新为 **v2.4.0（`fda3dab6d5a65fbd7e883760d49c311bdf8313d9`）**，与 ABK 内核同步。
+- 旧的 `60_add_per_uid_sus_path.patch` + `patch_susfs_hide_from_uid.py` +
+  `patch_susfs_hidden_uid.py` + `patch_susfs_hidden_uid_from.py`（CLI 部分）合并为一份
+  `patches/abk_susfs_v240.patch`（三方合并旧 ABK 改动到 v2.4.0 源码）。
+- 为避开 SUSFS 2.4.0 新占用的 `CMD_SUSFS_SET_SUS_PATH_UID_FILTER = 0x55554`，命令号改为：
+  `add_sus_path_hide_from = 0x55557`、`add_hidden_uid = 0x55558`、
+  `add_hidden_uid_from = 0x55559`（内核与 `ksu_susfs` CLI 同步）。
+- 修正 `ksu_susfs` CLI 内的命令常量：此前 CLI 仍发送 `0x55554`，导致新内核上
+  `sync.sh` 探测 `add_sus_path_hide_from` 失败并跳过 per-target（但脚本仍打印
+  `SUSFS_SYNC_OK`），春秋报“隐藏应用列表已生效”。重建后探测恢复正常。
+
+### 构建
+
+- `ksu_susfs`：run `49498086855`，artifact `ksu_susfs-per-target`
+- HMA APK + Zygisk 模块：run `49498090276`，artifact `hma-susfs-apk-and-module`
+- 内核侧由 ABK 构建（run `49489733224`，BakaSU `963810b` / SUSFS `2.4.0`）。
+
 ## 2026-12-05
 
 ### 新增

@@ -20,10 +20,10 @@ SUSFS 自带的 `add_hidden_uid` 是**全局**表，隐藏一个包会让所有�
 
 | 位置 | 内容 |
 |---|---|
-| `patches/patch_susfs_hide_from_uid.py` | sus_path per-target（`0x55557`），内核 + CLI |
-| `patches/patch_hide_from_cli_only.py` | 上者的 CLI-only 变体（补 `struct st_susfs_sus_path.uid`） |
-| `patches/patch_susfs_hidden_uid.py` | 全局 hidden-uid 表 + `add_hidden_uid`（`0x55558`） |
-| `patches/patch_susfs_hidden_uid_from.py` | **per-target** hidden-uid 表（`0x55559`）+ sys.c 钩子重写 + dispatch 注入 |
+| `patches/abk_susfs_v240.patch` | **合并补丁**：SUSFS v2.4.0 上的 per-UID sus_path、`hide_from`、`hidden_uid`、`hidden_uid_from`（内核源码 + CLI，命令号 `0x55557/0x55558/0x55559`） |
+| `patches/patch_susfs_hidden_uid_oracle.py` | 仅内核：getpriority/setpriority 钩子 + `0x55558` 派发 |
+| `patches/patch_susfs_hidden_uid_from.py` | 仅内核：per-target hidden-uid 的 sys.c 改写 + `0x55559` 派发（CLI 改动已在合并补丁） |
+| `patches/60_add_per_uid_sus_path.patch`、`patch_hide_from_cli_only.py`、`patch_susfs_hide_from_uid.py`、`patch_susfs_hidden_uid.py` | 旧 v2.3.0 补丁链，仅保留作回退参考 |
 | `cli/build-cli.sh` | 用 NDK 从 SUSFS 源码重编 `ksu_susfs` |
 | `device/hmaoss.sh` | HMA-OSS zygote 资产：开机按 `targets.txt` 成对同步 |
 | `device/susfs_sync.sh` | HMA-OSS app 资产：手动同步版本 |
@@ -61,20 +61,13 @@ if (which == PRIO_USER && who >= 0 &&
 
 ## 快速开始
 
-1. **内核**：在 SUSFS 源码上依次执行
+1. **内核**：应用 `patches/abk_susfs_v240.patch`，再依次运行
+   `patches/patch_susfs_hidden_uid_oracle.py <kernel_root>` 与
+   `patches/patch_susfs_hidden_uid_from.py <susfs4ksu_dir> <kernel_root>`
+   （ABK 的 `build.yml` 会自动完成这些步骤）。
 
-   ```sh
-   python3 patches/patch_susfs_hide_from_uid.py   <susfs4ksu_dir>
-   python3 patches/patch_susfs_hidden_uid.py      <susfs4ksu_dir>
-   python3 patches/patch_susfs_hidden_uid_from.py <susfs4ksu_dir> <kernel_root>
-   ```
-
-   第三个脚本必须同时改 **SUSFS 模板**和**已生成的内核树**（`common/include/linux/susfs.h`、
-   `common/fs/susfs.c`、`common/include/linux/susfs_def.h`），否则 `kernel/sys.c` 报
-   `call to undeclared function 'susfs_uid_is_hidden_from'`。
-
-2. **CLI**：`cli/build-cli.sh`（NDK）会以 CLI-only 模式重打三个补丁并编译
-   `ksu_susfs`。**不要用 SUSFS release 里的预编译二进制**，它没有新命令。
+2. **CLI**：`cli/build-cli.sh`（NDK）会应用合并补丁并编译 `ksu_susfs`。
+   **不要用 SUSFS release 里的预编译二进制**，它没有新命令（也没有 `0x55557/58/59`）。
 
 3. **设备**：把 `device/hmaoss.sh`、`device/susfs_sync.sh` 放回 HMA-OSS 对应 assets
    重编安装；`device/hma_late_sync.sh` 放 `/data/adb/service.d/`。
@@ -90,7 +83,7 @@ if (which == PRIO_USER && who >= 0 &&
 
 | 项 | 版本 |
 |---|---|
-| 内核 | 6.1.138-android14-11（BakaSU，SUSFS v2.3.0 基线 5192aa2d） |
+| 内核 | 6.1.138-android14-11（BakaSU 963810b，SUSFS v2.4.0 基线 fda3dab） |
 | SUSFS | simonpunk/susfs4ksu `gki-android14-6.1` |
 | HMA-OSS | 5c287a4+8 |
 | NDK | 26.0.10792818 |
@@ -128,7 +121,7 @@ if (which == PRIO_USER && who >= 0 &&
 当前 SUSFS pin：
 
 ```
-SUSFS  gki-android14-6.1  5192aa2d33b381b58c1051532f9e1dfa5de6e8d3
+SUSFS  gki-android14-6.1  fda3dab6d5a65fbd7e883760d49c311bdf8313d9
 ```
 
 ### 一键产出 APK + 模块 zip
@@ -156,7 +149,7 @@ GitHub Actions 手动跑 **Build HMA-susfs (APK + Zygisk module)**，可选输�
 
 | 产物 | 在哪个仓库构建 | 原因 |
 |---|---|---|
-| **内核**（0x55557 / 0x55558 / 0x55559） | **`lmnduy/ABK`** | 只有它带 `patches/60_add_per_uid_sus_path.patch`、三个 SUSFS 补丁脚本，以及 `build.yml` 里的补丁步骤与 dispatch 注入 |
+| **内核**（0x55557 / 0x55558 / 0x55559） | **`lmnduy/ABK`** | 只有它带合并补丁 `patches/abk_susfs_v240.patch`、内核侧 SUSFS 补丁步骤与 dispatch 注入 |
 | `ksu_susfs` CLI | 本仓库 `cli/build-cli.sh` / 本仓库 CI | 只要 SUSFS 源码 + NDK；也可复用 ABK 的 CLI 产物 |
 | 管理器 APK + Zygisk 模块 | 本仓库 `build-hma-susfs.yml` | HMA-OSS 源码已 vendored |
 
@@ -170,14 +163,12 @@ GitHub Actions 手动跑 **Build HMA-susfs (APK + Zygisk module)**，可选输�
 ./patches/apply-all.sh <susfs_dir> <kern_root> # 内核 + CLI
 ```
 
-1. `60_add_per_uid_sus_path.patch` —— **前置**：给 sus_path 结构加 `allowed_uid`
-2. `patch_susfs_hide_from_uid.py` —— 0x55557
-3. `patch_susfs_hidden_uid.py` —— 0x55558
-4. `patch_susfs_hidden_uid_oracle.py` —— getpriority/setpriority 钩子 + 0x55558 派发（仅内核）
-5. `patch_susfs_hidden_uid_from.py` —— 0x55559（含内核树副本 + sys.c 改写 + 派发）
+1. `abk_susfs_v240.patch` —— **合并补丁**：SUSFS v2.4.0 上的 per-UID sus_path / hide_from / hidden_uid / hidden_uid_from
+2. `patch_susfs_hidden_uid_oracle.py` —— 仅内核：getpriority/setpriority 钩子 + 0x55558 派发
+3. `patch_susfs_hidden_uid_from.py` —— 仅内核：per-target hidden-uid 的 sys.c 改写 + 0x55559 派发
 
-> 第 1 步不能省：少了 `allowed_uid`，第 2 步会报
-> `anchor 'st_susfs_sus_path_hlist allowed_uid' matched 0 times`。
+> 旧链（`60_add_per_uid_sus_path.patch` → `patch_susfs_hide_from_uid.py` → `patch_susfs_hidden_uid.py`）
+> 只适用于 SUSFS v2.3.0 及以前，不要在新版上使用。
 
 ## Windows 上跑补丁的坑
 

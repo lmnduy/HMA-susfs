@@ -6,17 +6,19 @@
 ## 1. SUSFS 更新（simonpunk/susfs4ksu）
 
 ```sh
-python3 patches/patch_susfs_hide_from_uid.py   <susfs>
-python3 patches/patch_susfs_hidden_uid.py      <susfs>
-python3 patches/patch_susfs_hidden_uid_from.py <susfs> <kernel_root>
+git -C <susfs> apply patches/abk_susfs_v240.patch
+python3 patches/patch_susfs_hidden_uid_oracle.py   <kernel_root>
+python3 patches/patch_susfs_hidden_uid_from.py     <susfs> <kernel_root>
 ```
 
 检查点：
 
-- `CMD_SUSFS_ADD_SUS_PATH_LOOP 0x55553` 仍是 hide_from/新命令的插入锚点
-- `susfs_def.h` 的命令号段没被上游占用（`0x55557/0x55558/0x55559`）
-- `susfs.c` 里 `static DEFINE_HASHTABLE(ABK_HIDDEN_UID_HLIST, 8);` 存在（第二、三个补丁的锚点）
-- `kernel/sys.c` 的 `getpriority` / `setpriority` 原型没变（第三个补丁会改写两处调用）
+- `patches/abk_susfs_v240.patch` 基于 SUSFS v2.4.0（`fda3dab`）生成；上游大版本变化时需重新三方合并
+- 命令号与上游不冲突：上游 `CMD_SUSFS_SET_SUS_PATH_UID_FILTER = 0x55554`，
+  ABK 使用 `hide_from 0x55557 / hidden_uid 0x55558 / hidden_uid_from 0x55559`
+- 内核头、`ksu_susfs` CLI 的 `sus_path.c` 与 `susfs_def.h` 必须同时是新命令号
+- `susfs.c` 里 `static DEFINE_HASHTABLE(ABK_HIDDEN_UID_HLIST, 8);` 存在
+- `kernel/sys.c` 的 `getpriority` / `setpriority` 原型没变（hidden_uid_from 补丁会改写两处调用）
 
 ## 2. 内核 / KernelSU 变体更新
 
@@ -31,11 +33,8 @@ python3 patches/patch_susfs_hidden_uid_from.py <susfs> <kernel_root>
 **不要**使用 SUSFS release 的预编译 `ksu_susfs`：它不含 `add_hidden_uid_from`。
 用 `cli/build-cli.sh`（或 CI 的 `build-ksu-susfs.yml`）重编，产物约 26 KB。
 
-编译前必须按顺序打三个补丁（CLI-only 模式）：
-
-1. `patch_hide_from_cli_only.py` —— 注意它会给 `struct st_susfs_sus_path` 补 `int uid;`
-2. `patch_susfs_hidden_uid.py`
-3. `patch_susfs_hidden_uid_from.py`（`ABK_CLI_ONLY=1`）
+CLI 构建由 `cli/build-cli.sh` → `patches/apply-all.sh` 自动应用
+`patches/abk_susfs_v240.patch`（已包含旧三补丁的 CLI 改动，无需再打旧链）。
 
 ## 4. HMA-OSS 更新
 
