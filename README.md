@@ -20,10 +20,10 @@ SUSFS 自带的 `add_hidden_uid` 是**全局**表，隐藏一个包会让所有�
 
 | 位置 | 内容 |
 |---|---|
-| `patches/patch_susfs_hide_from_uid.py` | sus_path per-target（`0x55554`），内核 + CLI |
+| `patches/patch_susfs_hide_from_uid.py` | sus_path per-target（`0x55557`），内核 + CLI |
 | `patches/patch_hide_from_cli_only.py` | 上者的 CLI-only 变体（补 `struct st_susfs_sus_path.uid`） |
-| `patches/patch_susfs_hidden_uid.py` | 全局 hidden-uid 表 + `add_hidden_uid`（`0x55555`） |
-| `patches/patch_susfs_hidden_uid_from.py` | **per-target** hidden-uid 表（`0x55556`）+ sys.c 钩子重写 + dispatch 注入 |
+| `patches/patch_susfs_hidden_uid.py` | 全局 hidden-uid 表 + `add_hidden_uid`（`0x55558`） |
+| `patches/patch_susfs_hidden_uid_from.py` | **per-target** hidden-uid 表（`0x55559`）+ sys.c 钩子重写 + dispatch 注入 |
 | `cli/build-cli.sh` | 用 NDK 从 SUSFS 源码重编 `ksu_susfs` |
 | `device/hmaoss.sh` | HMA-OSS zygote 资产：开机按 `targets.txt` 成对同步 |
 | `device/susfs_sync.sh` | HMA-OSS app 资产：手动同步版本 |
@@ -33,8 +33,8 @@ SUSFS 自带的 `add_hidden_uid` 是**全局**表，隐藏一个包会让所有�
 ## 内核侧 ABI
 
 ```c
-#define CMD_SUSFS_ADD_HIDDEN_UID        0x55555  /* 全局，慎用 */
-#define CMD_SUSFS_ADD_HIDDEN_UID_FROM   0x55556  /* per-target */
+#define CMD_SUSFS_ADD_HIDDEN_UID        0x55558  /* 全局，慎用 */
+#define CMD_SUSFS_ADD_HIDDEN_UID_FROM   0x55559  /* per-target */
 
 struct st_susfs_hidden_uid_from { uid_t uid; uid_t target_uid; int err; };
 ```
@@ -156,12 +156,12 @@ GitHub Actions 手动跑 **Build HMA-susfs (APK + Zygisk module)**，可选输�
 
 | 产物 | 在哪个仓库构建 | 原因 |
 |---|---|---|
-| **内核**（0x55554 / 0x55555 / 0x55556） | **`lmnduy/ABK`** | 只有它带 `patches/60_add_per_uid_sus_path.patch`、三个 SUSFS 补丁脚本，以及 `build.yml` 里的补丁步骤与 dispatch 注入 |
+| **内核**（0x55557 / 0x55558 / 0x55559） | **`lmnduy/ABK`** | 只有它带 `patches/60_add_per_uid_sus_path.patch`、三个 SUSFS 补丁脚本，以及 `build.yml` 里的补丁步骤与 dispatch 注入 |
 | `ksu_susfs` CLI | 本仓库 `cli/build-cli.sh` / 本仓库 CI | 只要 SUSFS 源码 + NDK；也可复用 ABK 的 CLI 产物 |
 | 管理器 APK + Zygisk 模块 | 本仓库 `build-hma-susfs.yml` | HMA-OSS 源码已 vendored |
 
 **为什么不能用原作者的 ABK**：上游 ABK 没有这些补丁与步骤，编出来的内核不认识
-`0x55554/0x55556`，设备侧脚本会静默跳过 —— 表现为"设了隐藏但 uid 层没生效"。
+`0x55557/0x55559`，设备侧脚本会静默跳过 —— 表现为"设了隐藏但 uid 层没生效"。
 
 ## 补丁顺序（漏一步就失败）
 
@@ -171,10 +171,10 @@ GitHub Actions 手动跑 **Build HMA-susfs (APK + Zygisk module)**，可选输�
 ```
 
 1. `60_add_per_uid_sus_path.patch` —— **前置**：给 sus_path 结构加 `allowed_uid`
-2. `patch_susfs_hide_from_uid.py` —— 0x55554
-3. `patch_susfs_hidden_uid.py` —— 0x55555
-4. `patch_susfs_hidden_uid_oracle.py` —— getpriority/setpriority 钩子 + 0x55555 派发（仅内核）
-5. `patch_susfs_hidden_uid_from.py` —— 0x55556（含内核树副本 + sys.c 改写 + 派发）
+2. `patch_susfs_hide_from_uid.py` —— 0x55557
+3. `patch_susfs_hidden_uid.py` —— 0x55558
+4. `patch_susfs_hidden_uid_oracle.py` —— getpriority/setpriority 钩子 + 0x55558 派发（仅内核）
+5. `patch_susfs_hidden_uid_from.py` —— 0x55559（含内核树副本 + sys.c 改写 + 派发）
 
 > 第 1 步不能省：少了 `allowed_uid`，第 2 步会报
 > `anchor 'st_susfs_sus_path_hlist allowed_uid' matched 0 times`。

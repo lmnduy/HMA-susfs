@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Full patch chain for per-target UID hiding.
+# Full patch chain for per-target UID hiding (SUSFS v2.4.0).
 #
 #   ./patches/apply-all.sh <susfs_dir> [kernel_root]
 #
 # <kernel_root> is required for a KERNEL build: it patches kernel/sys.c and the
-# KernelSU supercall dispatch.  Omit it for a CLI-only build (ABK_CLI_ONLY).
+# KernelSU supercall dispatch.  Omit it for a CLI-only build.
 #
-# Order matters:
-#   1. 60_add_per_uid_sus_path.patch    prerequisite: adds allowed_uid to the
-#                                       sus_path structs + per-UID CLI arg
-#   2. patch_susfs_hide_from_uid.py     0x55554 per-target sus_path
-#   3. patch_susfs_hidden_uid.py        0x55555 global hidden uid
-#   4. patch_susfs_hidden_uid_oracle.py getpriority/setpriority hook + dispatch
-#   5. patch_susfs_hidden_uid_from.py   0x55556 per-target hidden uid
+# The consolidated abk_susfs_v240.patch carries the ABK SUSFS extension:
+#   - per-UID sus_path ABI (SUS_PATH_UID_HLIST / allowed_uid / mode)
+#   - CMD_SUSFS_ADD_SUS_PATH_HIDE_FROM 0x55557
+#   - CMD_SUSFS_ADD_HIDDEN_UID         0x55558
+#   - CMD_SUSFS_ADD_HIDDEN_UID_FROM    0x55559
+# Upstream's own CMD_SUSFS_SET_SUS_PATH_UID_FILTER remains 0x55554.
 #
 # NOTE (Windows): git apply / git checkout rewrite files with CRLF, and every
 # patcher anchors on "\n".  This script normalizes line endings first; if you
@@ -34,25 +33,16 @@ if [ -n "$KERNEL" ]; then
   find "$KERNEL" -path '*supercall/dispatch.c' -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 fi
 
-echo "[1/5] per-UID sus_path ABI (60_add_per_uid_sus_path.patch)"
+echo "[1/2] ABK SUSFS extension patch (v2.4.0: per-UID sus_path, hide_from 0x55557, hidden_uid 0x55558, hidden_uid_from 0x55559)"
 git -C "$SUSFS" init -q 2>/dev/null || true
-git -C "$SUSFS" apply "$HERE/60_add_per_uid_sus_path.patch"
-
-echo "[2/5] hide_from (0x55554)"
-python3 "$HERE/patch_susfs_hide_from_uid.py" "$SUSFS"
-
-echo "[3/5] global hidden uid (0x55555)"
-python3 "$HERE/patch_susfs_hidden_uid.py" "$SUSFS"
+git -C "$SUSFS" apply "$HERE/abk_susfs_v240.patch"
 
 if [ -n "$KERNEL" ]; then
-  echo "[4/5] uid oracle hook + dispatch (0x55555)"
+  echo "[2/2] uid oracle hook + dispatch"
   python3 "$HERE/patch_susfs_hidden_uid_oracle.py" "$KERNEL"
-  echo "[5/5] per-target hidden uid (0x55556)"
   python3 "$HERE/patch_susfs_hidden_uid_from.py" "$SUSFS" "$KERNEL"
 else
-  echo "[4/5] uid oracle: skipped (CLI-only build)"
-  echo "[5/5] per-target hidden uid (0x55556, CLI only)"
-  ABK_CLI_ONLY=1 python3 "$HERE/patch_susfs_hidden_uid_from.py" "$SUSFS" "$SUSFS"
+  echo "[2/2] uid oracle: skipped (CLI-only build)"
 fi
 
 echo "patch chain done"
