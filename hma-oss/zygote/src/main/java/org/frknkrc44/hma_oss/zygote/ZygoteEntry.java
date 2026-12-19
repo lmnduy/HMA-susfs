@@ -51,18 +51,25 @@ public class ZygoteEntry {
         String packageName = ZygoteLoader.getPackageName();
         boolean appSidePackage = packageName != null && APP_SIDE_PACKAGES.contains(packageName);
 
-        // With ".all" the module is loaded into every app process.  Avoid one log line per app:
-        // only system_server and the packages that get HMA's existing app-side hooks keep it.
-        if (uid == 1000 || appSidePackage) {
+        // ABK RKP_VB_STATE_ABK: with ".all" the module is now loaded into system app
+        // processes as well.  Many system apps (SystemUI, Settings, ...) run as uid 1000,
+        // so uid == 1000 no longer identifies system_server.  Treating those processes as
+        // system_server ran SystemServerHook there, where the "package" binder is not an
+        // IPackageManager, crashing system apps and pushing LSPosed into safe mode.
+        // ZygoteLoader gives the preServerSpecialize package name "android", while ordinary
+        // uid-1000 app processes keep their own package names.
+        boolean isSystemServer = "android".equals(packageName);
+
+        // Avoid one log line per app: only system_server and the packages that get HMA's
+        // existing app-side hooks keep the injection log.
+        if (isSystemServer || appSidePackage) {
             logILegacy(TAG, String.format("Injected into %s - %s", packageName, BuildConfig.APP_VERSION_NAME));
         }
 
-        // ABK STRONGBOX_APPSIDE_ABK: the injection scope is system_server plus all app
-        // processes (for the RKP vb_state API hook); uid 1000 is system_server by construction.
-        // Do NOT probe ActivityThread.currentProcessName(): the entry runs from premain, before
+        // Do NOT probe ActivityThread.currentProcessName(): the entry runs before
         // ActivityThread exists, and the null it returns silently skipped SystemServerHook
         // (HMA then showed the module as inactive).
-        if (uid == 1000) {
+        if (isSystemServer) {
             try {
                 SystemServerHook.init();
                 logILegacy(TAG, "Done");

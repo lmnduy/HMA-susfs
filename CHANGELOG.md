@@ -18,6 +18,9 @@
   - ZygoteLoader 注入范围改为 `.all`，不对 RKP hook 做任何包名过滤或排除；
     所有 app 调用同一系统 API 时看到一致的返回值；HMA 自己的 app-side hooks
     仍只给三个检测器包安装；
+  - 修复 `.all` 注入后 uid 1000 的系统应用进程（SystemUI/Settings 等）被误判为
+    system_server、在其进程执行 SystemServerHook 导致系统应用崩溃并触发 LSPosed
+    安全模式的问题；system_server 改用 ZygoteLoader 包名/进程名判定；
   - 设计、完整性与验证步骤见 `docs/RKP-VB-STATE.md`。
 
 ## 2026-12-15

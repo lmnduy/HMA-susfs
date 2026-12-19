@@ -51,6 +51,10 @@ HMA 原有的 app-side hooks（StrongBox 等）仍只在 `ZygoteEntry` 里维护
    Java/Zygisk hook 的共同边界。当前不做包名区分，理由是常见 app 的完整性/哈希
    校验通常针对自身代码，较少对系统 X.509 API 的调用路径做交叉验证；且该 hook
    不改变系统属性、root 状态或证书链签名。
+   注意：`.all` 下 SystemUI/Settings 等系统应用也可能以 uid 1000 运行，因此
+   system_server 必须按 `ZygoteLoader.getPackageName()=="android"` 判定，不能按
+   `uid==1000` 判定；否则会在系统应用进程执行 SystemServerHook 并导致其崩溃、
+   触发 LSPosed 安全模式。
 3. 这个 hook 只改 `getExtensionValue()` 的返回值；如果某个 app 直接 `getEncoded()`
    后自行解析扩展，会看到原始 `orange`。这属于本方案的限制，当前 Duck/春秋/Maple
    走的都是 `getExtensionValue()` 路径。
