@@ -23,7 +23,10 @@
     安全模式的问题；system_server 改用 ZygoteLoader 包名/进程名判定；
   - 模块安装脚本 `customize.d/50-exclude-system-apps.sh` 在安装时读取
     `pm list packages -s`，为所有系统应用生成 ZygoteLoader 排除标记；系统应用
-    进程不再加载模块 DEX，system_server 仍走 preServerSpecialize 注入 HMA 服务；
+    进程不再加载模块 DEX，system_server 仍通过 `.all` 注入 HMA 服务；
+  - 修复 `.all` 与 `packages/android` 的 XOR 语义导致 system_server 被排除、
+    HMA 管理器显示“模块未激活/系统服务未运行”的问题：构建和安装脚本都不再
+    创建名为 `android` 的 marker；
   - 设计、完整性与验证步骤见 `docs/RKP-VB-STATE.md`。
 
 ## 2026-12-15

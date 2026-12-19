@@ -101,7 +101,10 @@ zygisk {
     // the same return value. HMA's own app-side hooks (AppSideHook) stay limited to the detector
     // packages listed in ZygoteEntry.
     packages(
-        ZygoteLoader.PACKAGE_SYSTEM_SERVER,
+        // ABK RKP_VB_STATE_ABK: do NOT add ZygoteLoader.PACKAGE_SYSTEM_SERVER ("android")
+        // here.  ZygoteLoader XORs an explicit package marker with ".all", so an "android"
+        // marker EXCLUDES system_server from DEX injection and leaves HMA's system service
+        // inactive.  ".all" alone injects both apps and system_server.
         ".all",
     )
 

@@ -41,9 +41,11 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
 **对普通用户 app 不做包名过滤、也不维护 RKP hook 排除列表**。
 模块安装脚本 `customize.d/50-exclude-system-apps.sh` 会读取 `pm list packages -s`，
 为所有系统应用生成 ZygoteLoader 排除标记（存在 `.all` 时列出的包按 XOR 语义排除），
-因此系统应用进程不再加载本模块的 DEX；system_server 走 `preServerSpecialize`
-单独注入，仍会运行 HMA 系统服务。HMA 原有的 app-side hooks（StrongBox 等）仍只在
-`ZygoteEntry` 维护的三个检测器包安装，不会扩散到普通 app。
+因此系统应用进程不再加载本模块的 DEX；system_server 由 `.all` 注入并运行 HMA 系统
+服务。**不能创建 `packages/android`**：ZygoteLoader 的 XOR 语义会把名为 `android`
+的 marker 当成排除项，导致 system_server 不加载 DEX、HMA 管理器显示“系统服务未运行”。
+HMA 原有的 app-side hooks（StrongBox 等）仍只在 `ZygoteEntry` 维护的三个检测器包
+安装，不会扩散到普通 app。
 
 **风险说明：**
 

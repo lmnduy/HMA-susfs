@@ -75,8 +75,9 @@ ProvisioningInfo 的 CBOR key 8（`vb_state`）改写为 `green`，保留其余�
 > 行为不变。HMA 原有的 app-side hooks（StrongBox 等）仍只对原来的检测器包生效。
 >
 > 模块安装时会用 `pm list packages -s` 为所有系统应用生成 ZygoteLoader 排除标记，
-> 因此系统应用进程不会加载本模块的 DEX；system_server 仍单独注入以运行 HMA 的
-> 系统服务。只有普通用户应用进程会安装 RKP hook。
+> 因此系统应用进程不会加载本模块的 DEX；system_server 通过 `.all` 注入以运行 HMA 的
+> 系统服务（不要创建 `packages/android`，XOR 语义下它会反向排除 system_server）。
+> 只有普通用户应用进程会安装 RKP hook。
 
 ## 快速开始
 
