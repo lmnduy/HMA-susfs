@@ -49,6 +49,7 @@ public class ZygoteEntry {
     public static void main() throws Throwable {
         int uid = android.os.Process.myUid();
         String packageName = ZygoteLoader.getPackageName();
+        String processName = ZygoteLoader.getProcessName();
         boolean appSidePackage = packageName != null && APP_SIDE_PACKAGES.contains(packageName);
 
         // ABK RKP_VB_STATE_ABK: with ".all" the module is now loaded into system app
@@ -56,9 +57,10 @@ public class ZygoteEntry {
         // so uid == 1000 no longer identifies system_server.  Treating those processes as
         // system_server ran SystemServerHook there, where the "package" binder is not an
         // IPackageManager, crashing system apps and pushing LSPosed into safe mode.
-        // ZygoteLoader gives the preServerSpecialize package name "android", while ordinary
-        // uid-1000 app processes keep their own package names.
-        boolean isSystemServer = "android".equals(packageName);
+        // preServerSpecialize passes package "android" and process "system_server"; using
+        // both names also covers ZygoteLoader builds where only one of them is populated.
+        boolean isSystemServer = "android".equals(packageName)
+                || "system_server".equals(processName);
 
         // Avoid one log line per app: only system_server and the packages that get HMA's
         // existing app-side hooks keep the injection log.
