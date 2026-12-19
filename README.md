@@ -59,6 +59,21 @@ if (which == PRIO_USER && who >= 0 &&
 
 实现、粒度、时机约束与验收命令见 **[docs/STRONGBOX.md](docs/STRONGBOX.md)**。
 
+## 系统 API 级 RKP `vb_state` 伪装
+
+HMA-OSS 的 Zygisk 模块现在注入所有 app 进程（默认排除 Play 服务/应用商店、
+微信/支付宝/QQ/云闪付、HMA 管理器，见 `zygote/rkp-hook-exclusions.txt`），
+在 app 进程里 hook 系统 Conscrypt 的
+`X509Certificate#getExtensionValue("1.3.6.1.4.1.11129.2.1.30")` 返回值：只把 RKP
+ProvisioningInfo 的 CBOR key 8（`vb_state`）改写为 `green`，保留其余字段；
+**不改证书 DER，也不 hook 签名验证**。证书链仍由 Google 签发并可验证，因此不会
+破坏普通 app 的证书校验，只影响主动读取该扩展的检测逻辑。
+
+设计、完整性风险与验证步骤见 **[docs/RKP-VB-STATE.md](docs/RKP-VB-STATE.md)**。
+
+> 该 hook 是全局框架层行为，不是只针对 Duck 的专用 hook。其注入范围带来的
+> app 自检/反作弊风险由排除列表控制；高风险银行/支付/反作弊 app 可自行加入列出。
+
 ## 快速开始
 
 1. **内核**：应用 `patches/abk_susfs_v240.patch`，再依次运行

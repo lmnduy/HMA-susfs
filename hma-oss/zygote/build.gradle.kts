@@ -94,17 +94,28 @@ fun addManagerApp(variant: String) {
     )
 }
 
+// ABK RKP_VB_STATE_ABK: packages that must not receive the module's app-process injection.
+// ZygoteLoader applies its package markers with XOR semantics: when ".all" is present a listed
+// package is EXCLUDED. Keep this list to apps whose own integrity checks are sensitive to
+// Zygisk/Java hook injection; the RKP system API hook is only useful to apps that inspect the
+// RKP provisioning extension, so excluding such apps does not reduce the intended coverage.
+val rkpHookExclusions = rootProject.file("zygote/rkp-hook-exclusions.txt")
+    .readLines()
+    .map { it.trim() }
+    .filter { it.isNotEmpty() && !it.startsWith("#") }
+
 zygisk {
-    // ABK STRONGBOX_APPSIDE_ABK: system_server keeps the full hook set; only the detector packages
-    // below additionally get AppSideHook (ServiceManager.listServices). ALL_PACKAGES was wrong:
-    // it injected into com.android.phone/com.android.bluetooth (uid 1001+) too, those processes
-    // entered SystemServerHook, the "package" binder could not be cast to IPackageManager and they
-    // crashed - which pushed LSPosed into safe mode.
+    // ABK RKP_VB_STATE_ABK: ".all" injects into every app process so the system Conscrypt
+    // getExtensionValue() hook is a framework-level hook instead of a detector-only hook.
+    // High-integrity packages are excluded through rkp-hook-exclusions.txt (see above).
+    // System_server is injected unconditionally via preServerSpecialize; HMA's own app-side
+    // hooks (AppSideHook) stay limited to the detector packages listed in ZygoteEntry.
+    // Do NOT re-add explicit detector package entries here while ".all" is present: XOR would
+    // turn them into exclusions.
     packages(
         ZygoteLoader.PACKAGE_SYSTEM_SERVER,
-        "com.eltavine.duckdetector",
-        "com.chunqiunativecheck",
-        "com.maple.detect",
+        ".all",
+        *rkpHookExclusions.toTypedArray(),
     )
 
     // module properties

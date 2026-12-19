@@ -1,0 +1,26 @@
+# ABK RKP_VB_STATE_ABK: packages excluded from the global RKP vb_state system API hook.
+#
+# ZygoteLoader uses XOR semantics for package markers: because zygote/build.gradle.kts
+# also emits ".all", a package listed here is NOT injected with the module's DEX/hook.
+# Add packages that have integrity checks sensitive to Zygisk/Java hook injection.
+# One package name per line; lines starting with # are ignored.
+
+# Google Play integrity / attestation stack.  Keep these uninjected so Play Integrity
+# and Google's own attestation checks run against an untouched process.
+com.google.android.gms
+com.android.vending
+com.google.android.gsf
+
+# Popular apps that commonly run their own integrity/anti-tamper checks.
+com.tencent.mm
+com.eg.android.AlipayGphone
+com.tencent.mobileqq
+com.unionpay
+
+# HMA's own manager does not need the hook.
+org.frknkrc44.hma_oss
+
+# Add your banking / payment / anti-cheat apps below, for example:
+# com.icbc
+# com.chinamworld.main
+# com.tencent.tmgp.sgame

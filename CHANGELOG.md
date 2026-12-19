@@ -2,6 +2,24 @@
 
 本仓库包含 SUSFS per-target 隐藏的内核补丁、`ksu_susfs` CLI 构建，以及 HMA-OSS 设备侧同步脚本。
 条目按日期倒序，按「修复 / 新增 / 文档 / 构建」分类。
+## 2026-12-19
+
+### 新增
+
+- **系统 API 级 RKP `vb_state` 伪装（全局框架 hook）。** Duck 的
+  `RKP provisioning recorded vb_state="orange" (key 8)` 来自 RKP 证书链
+  ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）的 CBOR key 8，
+  是 Google 签名的历史 provisioning 状态，不是当前启动状态。
+  - 在 app 进程 hook 系统 Conscrypt 的
+    `X509Certificate#getExtensionValue`，只改写该 OID 的返回值，将 key 8
+    改成 `green`，保留其他 CBOR 字段并重新编码外层 DER；
+  - 不改证书 DER、不 hook `X509Certificate.verify()`/`Signature.verify()`，
+    因此证书链签名和 binder 原始链对比保持有效；
+  - ZygoteLoader 注入范围改为 `.all`，HMA 自己的 app-side hooks 仍只给三个
+    检测器包安装；默认排除 Play 服务/商店、微信/支付宝/QQ/云闪付、HMA 管理器
+    （`zygote/rkp-hook-exclusions.txt`），可按需追加银行/支付/反作弊包；
+  - 设计、完整性风险与验证步骤见 `docs/RKP-VB-STATE.md`。
+
 ## 2026-12-15
 
 ### 升级

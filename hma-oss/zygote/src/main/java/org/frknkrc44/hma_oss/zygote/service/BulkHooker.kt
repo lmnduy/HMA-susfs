@@ -39,7 +39,13 @@ class BulkHooker {
     private fun findHookElement(clazz: String, method: String) =
         hooks[clazz]?.firstOrNull { it.methodName == method }
 
-    private fun addHook(clazz: String, methodName: String, argumentCount: Int, impl: HookTransformer) {
+    private fun addHook(
+        clazz: String,
+        methodName: String,
+        argumentCount: Int,
+        loader: ClassLoader?,
+        impl: HookTransformer,
+    ) {
         val isConstructorHook = methodName == CONSTRUCTOR_METHOD_NAME
         if (isConstructorHook && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             logI(ZygoteEntry.TAG) { "Constructor hook removed for Android 12-: $clazz -> $methodName($argumentCount)" }
@@ -62,7 +68,7 @@ class BulkHooker {
             argumentCount = argumentCount,
         )
 
-        if (applyHook(clazz, element)) {
+        if (applyHook(clazz, element, loader)) {
             hooks.computeIfAbsent(clazz) { CopyOnWriteArrayList() }.add(element)
         } else if (!hooksWasCrashed) {
             logI(ZygoteEntry.TAG) { "Invalid hook removed: $clazz -> $methodName($argumentCount)" }
@@ -73,8 +79,9 @@ class BulkHooker {
         clazz: String,
         methodName: String,
         argumentCount: Int = PARAMETER_COUNT_UNKNOWN,
+        loader: ClassLoader? = SystemServerHook.classLoader,
         hook: (methodName: String, frame: EmulatedStackFrame, returnValue: ReturnValue) -> Unit,
-    ) = addHook(clazz, methodName, argumentCount) { original, frame ->
+    ) = addHook(clazz, methodName, argumentCount, loader) { original, frame ->
         val value = ReturnValue()
 
         try {
@@ -108,8 +115,9 @@ class BulkHooker {
         methodName: String,
         argumentCount: Int = PARAMETER_COUNT_UNKNOWN,
         handleAfterThrows: Boolean = false,
+        loader: ClassLoader? = SystemServerHook.classLoader,
         hook: (methodName: String, frame: EmulatedStackFrame, returnValue: ReturnValue) -> Unit,
-    ) = addHook(clazz, methodName, argumentCount) { original, frame ->
+    ) = addHook(clazz, methodName, argumentCount, loader) { original, frame ->
         val value = ReturnValue()
 
         try {
