@@ -73,6 +73,10 @@ ProvisioningInfo 的 CBOR key 8（`vb_state`）改写为 `green`，保留其余�
 > 该 hook 是全局框架层行为，不是只针对 Duck 的专用 hook。任何 app 只要调用
 > `getExtensionValue()` 读取该 OID 都会拿到改写后的返回值；不读取该 OID 的 app
 > 行为不变。HMA 原有的 app-side hooks（StrongBox 等）仍只对原来的检测器包生效。
+>
+> 模块安装时会用 `pm list packages -s` 为所有系统应用生成 ZygoteLoader 排除标记，
+> 因此系统应用进程不会加载本模块的 DEX；system_server 仍单独注入以运行 HMA 的
+> 系统服务。只有普通用户应用进程会安装 RKP hook。
 
 ## 快速开始
 

@@ -37,10 +37,13 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
 
 ## 范围与完整性风险
 
-`zygote/build.gradle.kts` 的 ZygoteLoader scope 从「system_server + 三个检测器」
-改成 `.all`（所有 app 进程），**不再按包名过滤、也不维护 RKP hook 排除列表**。
-HMA 原有的 app-side hooks（StrongBox 等）仍只在 `ZygoteEntry` 里维护的三个检测器包
-安装，不会扩散到普通 app。
+`zygote/build.gradle.kts` 的 ZygoteLoader scope 是 `.all`（所有 app 进程），
+**对普通用户 app 不做包名过滤、也不维护 RKP hook 排除列表**。
+模块安装脚本 `customize.d/50-exclude-system-apps.sh` 会读取 `pm list packages -s`，
+为所有系统应用生成 ZygoteLoader 排除标记（存在 `.all` 时列出的包按 XOR 语义排除），
+因此系统应用进程不再加载本模块的 DEX；system_server 走 `preServerSpecialize`
+单独注入，仍会运行 HMA 系统服务。HMA 原有的 app-side hooks（StrongBox 等）仍只在
+`ZygoteEntry` 维护的三个检测器包安装，不会扩散到普通 app。
 
 **风险说明：**
 
@@ -52,9 +55,10 @@ HMA 原有的 app-side hooks（StrongBox 等）仍只在 `ZygoteEntry` 里维护
    校验通常针对自身代码，较少对系统 X.509 API 的调用路径做交叉验证；且该 hook
    不改变系统属性、root 状态或证书链签名。
    注意：`.all` 下 SystemUI/Settings 等系统应用也可能以 uid 1000 运行，因此
-   system_server 必须按 `ZygoteLoader.getPackageName()=="android"` 判定，不能按
-   `uid==1000` 判定；否则会在系统应用进程执行 SystemServerHook 并导致其崩溃、
-   触发 LSPosed 安全模式。
+   system_server 必须按 `ZygoteLoader.getPackageName()=="android"` 或
+   `getProcessName()=="system_server"` 判定，不能按 `uid==1000` 判定；否则会在
+   系统应用进程执行 SystemServerHook 并导致其崩溃、触发 LSPosed 安全模式。
+   安装脚本生成的系统应用排除标记则进一步保证这些进程不会加载模块的 DEX。
 3. 这个 hook 只改 `getExtensionValue()` 的返回值；如果某个 app 直接 `getEncoded()`
    后自行解析扩展，会看到原始 `orange`。这属于本方案的限制，当前 Duck/春秋/Maple
    走的都是 `getExtensionValue()` 路径。

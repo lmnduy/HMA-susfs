@@ -21,6 +21,9 @@
   - 修复 `.all` 注入后 uid 1000 的系统应用进程（SystemUI/Settings 等）被误判为
     system_server、在其进程执行 SystemServerHook 导致系统应用崩溃并触发 LSPosed
     安全模式的问题；system_server 改用 ZygoteLoader 包名/进程名判定；
+  - 模块安装脚本 `customize.d/50-exclude-system-apps.sh` 在安装时读取
+    `pm list packages -s`，为所有系统应用生成 ZygoteLoader 排除标记；系统应用
+    进程不再加载模块 DEX，system_server 仍走 preServerSpecialize 注入 HMA 服务；
   - 设计、完整性与验证步骤见 `docs/RKP-VB-STATE.md`。
 
 ## 2026-12-15
