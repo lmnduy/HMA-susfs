@@ -13,8 +13,8 @@ import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgument
  * (OID 1.3.6.1.4.1.11129.2.1.30). The certificate DER and its Google signature remain
  * untouched, so ordinary certificate-chain validation in every app still succeeds.
  *
- * Scope: all app processes except the build-time exclusions in
- * zygote/rkp-hook-exclusions.txt. Apps that never inspect this OID are unaffected.
+ * Scope: every app process (ZygoteLoader ".all"), without package-name filtering.
+ * Apps that never inspect this OID are unaffected.
  */
 object RkpProvisioningInfoHook {
     private const val TAG = "HMA-RkpVbState"

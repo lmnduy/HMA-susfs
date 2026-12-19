@@ -38,28 +38,25 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
 ## 范围与完整性风险
 
 `zygote/build.gradle.kts` 的 ZygoteLoader scope 从「system_server + 三个检测器」
-改成 `.all`（所有 app 进程）+ 排除列表。HMA 原有的 app-side hooks（StrongBox 等）
-仍只在 `ZygoteEntry` 里维护的三个检测器包安装，不会扩散到普通 app。
+改成 `.all`（所有 app 进程），**不再按包名过滤、也不维护 RKP hook 排除列表**。
+HMA 原有的 app-side hooks（StrongBox 等）仍只在 `ZygoteEntry` 里维护的三个检测器包
+安装，不会扩散到普通 app。
 
-**风险与缓解：**
+**风险说明：**
 
 1. 证书链签名不变，普通 app 的 TLS/证书验证不受影响；只有主动读取 OID `.30`
-   的 app 会看到 key8 从 `orange` 变成 `green`。
-2. Zygisk 模块的 DEX/Java hook 在所有未排除的 app 中加载，可能被一些自检应用
-   （银行/支付/反作弊/Play Integrity）通过注入扫描、hook 检测发现。默认在
-   `zygote/rkp-hook-exclusions.txt` 排除：
-
-   - Google Play services / Play Store / GSF（Play Integrity 自身进程保持干净）；
-   - 微信、支付宝、QQ、云闪付；
-   - HMA 管理器自身。
-
-   如某个 app 自检敏感，把包名追加到该文件即可（追加后需重编模块；ZygoteLoader
-   使用 XOR 语义：存在 `.all` 时列出的包是排除项）。
+   的 app 会看到 key8 从 `orange` 变成 `green`。不调用该 API 的 app 行为不变。
+2. 所有 app 进程都会加载该 Zygisk 模块的 DEX/Java hook。强自检应用如果扫描
+   Zygisk/Java 注入、ART 方法入口或类加载痕迹，仍可能识别到注入；这是所有
+   Java/Zygisk hook 的共同边界。当前不做包名区分，理由是常见 app 的完整性/哈希
+   校验通常针对自身代码，较少对系统 X.509 API 的调用路径做交叉验证；且该 hook
+   不改变系统属性、root 状态或证书链签名。
 3. 这个 hook 只改 `getExtensionValue()` 的返回值；如果某个 app 直接 `getEncoded()`
    后自行解析扩展，会看到原始 `orange`。这属于本方案的限制，当前 Duck/春秋/Maple
    走的都是 `getExtensionValue()` 路径。
-4. 强自检应用若检查 ART 方法入口/系统类 hook，仍可能识别到这种注入；这是所有
-   Java/Zygisk hook 的共同边界，不是本补丁能消除的。所以默认排除高风险 app。
+4. 如果后续确实遇到某个高自检 app 被 hook 影响，最小改动是在
+   `zygote/build.gradle.kts` 的 `packages(...)` 里为该包增加排除项（存在 `.all`
+   时，ZygoteLoader 对显式包名按 XOR 语义排除）；当前默认不做区分。
 
 ## 验证
 
@@ -70,7 +67,7 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
    - 若报告仍显示 provisioning 信息，key 8 应为 `green`；
    - `Local chain: Verified`、当前 `Verified boot` 和 `Boot consistency` 应保持正常；
 3. 检查范围内其它检测器（春秋/Maple）不应出现新异常；
-4. 被排除的 app（如 Play 服务、微信、支付宝）保持原有进程环境，不受 hook 注入。
+4. 不需要为特定 app 配置白名单/黑名单；所有 app 调用同一系统 API 时结果一致。
 
 注意：安装模块后需重启一次，Zygote 才会重新加载模块及其 package 范围；仅强制停止
 目标 app 不会重新加载 Zygote 模块。

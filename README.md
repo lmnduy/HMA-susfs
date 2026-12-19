@@ -61,18 +61,18 @@ if (which == PRIO_USER && who >= 0 &&
 
 ## 系统 API 级 RKP `vb_state` 伪装
 
-HMA-OSS 的 Zygisk 模块现在注入所有 app 进程（默认排除 Play 服务/应用商店、
-微信/支付宝/QQ/云闪付、HMA 管理器，见 `zygote/rkp-hook-exclusions.txt`），
+HMA-OSS 的 Zygisk 模块现在注入所有 app 进程（**不区分包名、不对 RKP hook 做 app 排除**），
 在 app 进程里 hook 系统 Conscrypt 的
 `X509Certificate#getExtensionValue("1.3.6.1.4.1.11129.2.1.30")` 返回值：只把 RKP
 ProvisioningInfo 的 CBOR key 8（`vb_state`）改写为 `green`，保留其余字段；
 **不改证书 DER，也不 hook 签名验证**。证书链仍由 Google 签发并可验证，因此不会
 破坏普通 app 的证书校验，只影响主动读取该扩展的检测逻辑。
 
-设计、完整性风险与验证步骤见 **[docs/RKP-VB-STATE.md](docs/RKP-VB-STATE.md)**。
+设计、完整性与验证步骤见 **[docs/RKP-VB-STATE.md](docs/RKP-VB-STATE.md)**。
 
-> 该 hook 是全局框架层行为，不是只针对 Duck 的专用 hook。其注入范围带来的
-> app 自检/反作弊风险由排除列表控制；高风险银行/支付/反作弊 app 可自行加入列出。
+> 该 hook 是全局框架层行为，不是只针对 Duck 的专用 hook。任何 app 只要调用
+> `getExtensionValue()` 读取该 OID 都会拿到改写后的返回值；不读取该 OID 的 app
+> 行为不变。HMA 原有的 app-side hooks（StrongBox 等）仍只对原来的检测器包生效。
 
 ## 快速开始
 

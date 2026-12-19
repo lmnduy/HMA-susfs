@@ -15,10 +15,10 @@
     改成 `green`，保留其他 CBOR 字段并重新编码外层 DER；
   - 不改证书 DER、不 hook `X509Certificate.verify()`/`Signature.verify()`，
     因此证书链签名和 binder 原始链对比保持有效；
-  - ZygoteLoader 注入范围改为 `.all`，HMA 自己的 app-side hooks 仍只给三个
-    检测器包安装；默认排除 Play 服务/商店、微信/支付宝/QQ/云闪付、HMA 管理器
-    （`zygote/rkp-hook-exclusions.txt`），可按需追加银行/支付/反作弊包；
-  - 设计、完整性风险与验证步骤见 `docs/RKP-VB-STATE.md`。
+  - ZygoteLoader 注入范围改为 `.all`，不对 RKP hook 做任何包名过滤或排除；
+    所有 app 调用同一系统 API 时看到一致的返回值；HMA 自己的 app-side hooks
+    仍只给三个检测器包安装；
+  - 设计、完整性与验证步骤见 `docs/RKP-VB-STATE.md`。
 
 ## 2026-12-15
 

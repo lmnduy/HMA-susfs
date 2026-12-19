@@ -94,28 +94,15 @@ fun addManagerApp(variant: String) {
     )
 }
 
-// ABK RKP_VB_STATE_ABK: packages that must not receive the module's app-process injection.
-// ZygoteLoader applies its package markers with XOR semantics: when ".all" is present a listed
-// package is EXCLUDED. Keep this list to apps whose own integrity checks are sensitive to
-// Zygisk/Java hook injection; the RKP system API hook is only useful to apps that inspect the
-// RKP provisioning extension, so excluding such apps does not reduce the intended coverage.
-val rkpHookExclusions = rootProject.file("zygote/rkp-hook-exclusions.txt")
-    .readLines()
-    .map { it.trim() }
-    .filter { it.isNotEmpty() && !it.startsWith("#") }
-
 zygisk {
     // ABK RKP_VB_STATE_ABK: ".all" injects into every app process so the system Conscrypt
     // getExtensionValue() hook is a framework-level hook instead of a detector-only hook.
-    // High-integrity packages are excluded through rkp-hook-exclusions.txt (see above).
-    // System_server is injected unconditionally via preServerSpecialize; HMA's own app-side
-    // hooks (AppSideHook) stay limited to the detector packages listed in ZygoteEntry.
-    // Do NOT re-add explicit detector package entries here while ".all" is present: XOR would
-    // turn them into exclusions.
+    // No package filtering is applied to the RKP hook: every app that calls the system API sees
+    // the same return value. HMA's own app-side hooks (AppSideHook) stay limited to the detector
+    // packages listed in ZygoteEntry.
     packages(
         ZygoteLoader.PACKAGE_SYSTEM_SERVER,
         ".all",
-        *rkpHookExclusions.toTypedArray(),
     )
 
     // module properties
