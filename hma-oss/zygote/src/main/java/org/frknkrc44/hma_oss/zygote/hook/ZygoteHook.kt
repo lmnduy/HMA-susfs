@@ -39,21 +39,30 @@ class ZygoteHook : IFrameworkHook {
 
             // TODO: Try to find a way for Android 12- compatibility without harming TANGO support
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // Try to fix PrivIsolated
-                hookBefore(
-                    SERVICE_RECORD_CLASS,
-                    CONSTRUCTOR_METHOD_NAME,
-                ) { _, frame, _ ->
-                    val caller = frame.args.firstOrNullWithType<String>() ?: return@hookBefore
-                    val perms = service.getRestrictedZygotePermissions(caller) ?: return@hookBefore
-                    if (!perms.contains(Constants.APP_ZYGOTE_GID)) return@hookBefore
+                // Try to fix PrivIsolated.
+                //
+                // Android 16 added a private ServiceRecord(ActivityManagerService) constructor
+                // that BulkHooker would otherwise pick when no argument count is provided.  It
+                // has no ServiceInfo argument, so the flag rewrite silently never ran.  Hook
+                // the constructors that actually receive a ServiceInfo (9 args on older
+                // releases, 13 args on Android 16) explicitly.
+                for (argumentCount in intArrayOf(9, 13)) {
+                    hookBefore(
+                        SERVICE_RECORD_CLASS,
+                        CONSTRUCTOR_METHOD_NAME,
+                        argumentCount,
+                    ) { _, frame, _ ->
+                        val caller = frame.args.firstOrNullWithType<String>() ?: return@hookBefore
+                        val perms = service.getRestrictedZygotePermissions(caller) ?: return@hookBefore
+                        if (!perms.contains(Constants.APP_ZYGOTE_GID)) return@hookBefore
 
-                    val serviceInfo = frame.args.firstOrNullWithType<ServiceInfo>() ?: return@hookBefore
-                    if (serviceInfo.flags and ServiceInfo.FLAG_ISOLATED_PROCESS == 0) return@hookBefore
-                    if (serviceInfo.flags and ServiceInfo.FLAG_NATIVE_SERVICE != 0) return@hookBefore
+                        val serviceInfo = frame.args.firstOrNullWithType<ServiceInfo>() ?: return@hookBefore
+                        if (serviceInfo.flags and ServiceInfo.FLAG_ISOLATED_PROCESS == 0) return@hookBefore
+                        if (serviceInfo.flags and ServiceInfo.FLAG_NATIVE_SERVICE != 0) return@hookBefore
 
-                    logD(TAG) { "@serviceRecord: Isolated process becomes app zygote process for $caller service" }
-                    serviceInfo.flags = serviceInfo.flags or ServiceInfo.FLAG_USE_APP_ZYGOTE
+                        logD(TAG) { "@serviceRecord: Isolated process becomes app zygote process for $caller service" }
+                        serviceInfo.flags = serviceInfo.flags or ServiceInfo.FLAG_USE_APP_ZYGOTE
+                    }
                 }
             }
 
