@@ -35,6 +35,25 @@ class PmsHookTarget34 : PmsHookTarget33() {
         // now extends Object) into IPackageManagerBase, so hook that class as well; the PMS entry
         // keeps older layouts working and simply logs "Invalid hook removed" when absent.
         hooker.apply {
+            // Binder transaction code 189: hide the launch-intent sender for a hidden package.
+            // The public PackageManager.getLaunchIntentSenderForPackage() goes through
+            // PackageManagerService$IPackageManagerImpl; the package-list hooks do not cover it.
+            // Otherwise a hidden package has no PackageInfo but still yields an IntentSender,
+            // which is exactly the cross-API contradiction used by the detector.
+            hookAfter(
+                "com.android.server.pm.PackageManagerService\$IPackageManagerImpl",
+                "getLaunchIntentSenderForPackage",
+            ) { methodName, frame, returnValue ->
+                applyPackageHiding(
+                    methodName,
+                    returnValue,
+                    { Binder.getCallingUid() },
+                    { frame.getArgument(0) as? String },
+                    ::getCallingApps,
+                    null,
+                )
+            }
+
             for (clazz in UID_PERMISSION_CLASSES) {
                 hookAfter(
                     clazz,
