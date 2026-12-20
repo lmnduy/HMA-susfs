@@ -25,7 +25,7 @@ class AccessibilityPreset : BasePreset(NAME) {
             Constants.SETTINGS_SECURE,
         ),
         ReplacementItem(
-            name = Settings.Secure.ACCESSIBILITY_SHORTCUT_TARGET_SERVICE,
+            name = "accessibility_shortcut_target_service",
             value = null,
             Constants.SETTINGS_SECURE,
         ),
