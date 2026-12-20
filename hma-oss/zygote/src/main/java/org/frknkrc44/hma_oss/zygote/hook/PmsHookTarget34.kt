@@ -41,7 +41,7 @@ class PmsHookTarget34 : PmsHookTarget33() {
             // PackageManagerService$IPackageManagerImpl; the package-list hooks do not cover it.
             // Otherwise a hidden package has no PackageInfo but still yields an IntentSender,
             // which is exactly the cross-API contradiction used by the detector.
-            hookAfter(
+            hookBefore(
                 "com.android.server.pm.PackageManagerService\$IPackageManagerImpl",
                 "getLaunchIntentSenderForPackage",
             ) { methodName, frame, returnValue ->
