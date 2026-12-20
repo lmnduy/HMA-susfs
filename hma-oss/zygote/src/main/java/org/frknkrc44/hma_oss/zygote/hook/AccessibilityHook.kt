@@ -39,7 +39,7 @@ class AccessibilityHook : IFrameworkHook {
                     val caller = callingApps.firstOrNull { callerIsSpoofed(it) } ?: return@hookAfter
 
                     val newList = returnedList.filterNot { accInfo ->
-                        service.shouldHide(caller, accInfo.resolveInfo.getPackageName())
+                        service.shouldHide(caller, accInfo.resolveInfo.getPackageName(), getCallingUser())
                     }
 
                     val count = returnedList.size - newList.size
@@ -135,5 +135,5 @@ class AccessibilityHook : IFrameworkHook {
     }
 
     private fun callerIsSpoofed(caller: String) =
-        getEnabledSettingsPresets(caller).contains(AccessibilityPreset.NAME)
+        service.getEnabledSettingsPresets(caller).contains(AccessibilityPreset.NAME)
 }
