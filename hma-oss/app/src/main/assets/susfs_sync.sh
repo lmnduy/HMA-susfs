@@ -126,7 +126,7 @@ policy_flush() {
         [ -n "$_path" ] || continue
         [ -n "$_mode" ] || continue
         case "$_mode" in
-            4) ;; # managed-uid marker: nothing to hide
+            4|5) ;; # managed-uid / target-package map marker: nothing to hide here
             *) "$KSU_SUSFS" add_sus_path_hide_from "$_path" "$_uid" >/dev/null 2>&1 \
                    || FAILED=$((FAILED + 1)) ;;
         esac
@@ -320,6 +320,17 @@ if "$KSU_SUSFS" add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0 >/dev/nul
     : > "$SUSFS_DIR/uid_pairs.tsv" 2>/dev/null
 
     sync_target_hides "$TARGETS_FILE"
+
+    # ABK_ISOLATED_TARGET_ABK: publish target package -> target UID for the
+    # kernel's isolated-worker mapping.  Mode 5 is ignored by older kernels.
+    if [ -s "$TARGETS_FILE" ]; then
+        cut -f1 "$TARGETS_FILE" | sort -u | while IFS= read -r _tpkg; do
+            case "$_tpkg" in ""|"#"*) continue ;; esac
+            _tu="$(stat -c %u "/data/user/0/$_tpkg" 2>/dev/null)" || true
+            [ -n "$_tu" ] || _tu="$(stat -c %u "/data/data/$_tpkg" 2>/dev/null)" || true
+            [ -n "$_tu" ] && policy_emit 5 "$_tu" "$_tpkg"
+        done
+    fi
 
     # ABK MOUNT_PER_UID_ABK: mark every configured target uid as managed, so the
     # kernel filters its mount view.  Unconfigured apps, system services and the
