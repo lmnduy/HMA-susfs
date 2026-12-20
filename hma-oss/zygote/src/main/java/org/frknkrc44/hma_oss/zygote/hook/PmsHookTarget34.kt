@@ -3,6 +3,7 @@ package org.frknkrc44.hma_oss.zygote.hook
 import android.os.Binder
 import android.os.Build
 import androidx.annotation.RequiresApi
+import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.ServiceUtils.getCallingApps
 import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgument
 import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgumentType
@@ -44,6 +45,10 @@ class PmsHookTarget34 : PmsHookTarget33() {
                 "com.android.server.pm.PackageManagerService\$IPackageManagerImpl",
                 "getLaunchIntentSenderForPackage",
             ) { methodName, frame, returnValue ->
+                logI(TAG) {
+                    "@getLaunchIntentSenderForPackage entered: uid=${Binder.getCallingUid()} " +
+                        "target=${frame.getArgument(1)}"
+                }
                 applyPackageHiding(
                     methodName,
                     returnValue,
