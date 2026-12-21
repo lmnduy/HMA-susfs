@@ -2,6 +2,7 @@
 
 本仓库包含 SUSFS per-target 隐藏的内核补丁、`ksu_susfs` CLI 构建，以及 HMA-OSS 设备侧同步脚本。
 条目按日期倒序，按「修复 / 新增 / 文档 / 构建」分类。
+
 ## 2026-12-21
 
 ### 修复
@@ -34,18 +35,26 @@
   - 检测器会把改写后的 DER 重新解析成证书并调用 `X509Certificate#verify()`，因 TBS 被改
     而抛出 `BAD_SIGNATURE`。verify hook 在全局只在证书确实包含 OID `.30` 且错误为
     `BAD_SIGNATURE` 时抑制该异常，其他证书/错误保持原样。
-  - Duck Detector 的 TEE `BinderChainConsistencyProbe` 会把 Java `getEncoded()` 与
-    Keystore2 binder 捕获的 `certificate` / `certificateChain` 逐字节比较；只改
-    `getEncoded()` 会让该探针解析链失败。因此在全局同时 hook
-    `IKeystoreService$Stub$Proxy#getKeyEntry` 与
-    `IKeystoreSecurityLevel$Stub$Proxy#generateKey`，在返回对象被调用方或 binder 捕获
-    hook 看到之前同步改写 `KeyMetadata.certificate` / `certificateChain`，保证两条系统
-    API 视图一致。这不是检测器包名特判，普通 app 也经过同一套变换。
   - 实测：春秋 `异常的签发状态`、`RKP 扩展篡改` 与 `Tampered Attestation Key(9)` 均消失；
-    Duck Detector 的 TEE `Patch mode` 恢复 `generateKey/getKeyEntry aligned`，
-    `Binder chain` 恢复 `Java and binder chains aligned`（`chains=5/5/5`），RKP
-    `vb_state` 保持 `green`。剩余 `USB 调试已开启` / `隐藏应用列表生效` 是其它检测项，
-    不在 RKP/binder 链范围。
+    剩余 `USB 调试已开启` / `隐藏应用列表生效` 是其它检测项，不在 RKP 范围。
+
+- **Duck Detector TEE：Keystore2 binder 链与 Java X509 DER 必须一致（全局系统 API，无检测器包名特判）。**
+  - Duck 的 `BinderCertificateMaterial.parse()` 会对 Keystore2 binder 返回的
+    `KeyMetadata.certificate` / `certificateChain` 做严格逐字节校验。只改写
+    `X509Certificate#getEncoded()` 时，binder 原始链仍含 `orange`，严格校验失败，链被
+    判为空（`chains=5/0/0`），TEE `BinderChainConsistencyProbe` 报
+    `Repeated active probe failed`。
+  - 修复：全局 hook `IKeystoreService$Stub$Proxy#getKeyEntry` 与
+    `IKeystoreSecurityLevel$Stub$Proxy#generateKey`，在返回对象交给调用方或 binder 捕获
+    hook 之前，用同一套 `RkpCertificateDer` 同步改写 `KeyMetadata.certificate` /
+    `certificateChain`；配合既有的全局 `getEncoded()` / `verify()` 处理，使 Java 与
+    binder 两条系统 API 视图逐字节一致。
+  - 这不是检测器包名特判；`APP_SIDE_PACKAGES` 仅继续控制 HMA 原有的 StrongBox
+    app-side hooks，RKP/TEE hook 对所有 app 进程生效。
+  - 实测：Duck Detector TEE 卡片恢复绿色「无异常」；`Binder chain` 为
+    `Java and binder chains aligned`（`chains=5/5/5`，两轮均通过），`Patch mode` 为
+    `generateKey/getKeyEntry aligned`；RKP `vb_state` 保持 `green`；同步后
+    `StrongBox: All checks report no StrongBox support`。
 
 ### 文档
 
@@ -54,6 +63,11 @@
 - `docs/RKP-VB-STATE.md` 更新：记录 `getEncoded()` 原始 DER 泄露点、Keystore2 binder
   链与 Java X509 视图的一致性要求、全局 raw DER/verify/Keystore2 改写逻辑及春秋/Duck
   的验证结果。
+
+### 构建
+
+- 2026-12-21 云端构建 `209ce62` 成功（`build-hma-susfs.yml` run `50825753866`），产物
+  为 HMA APK 与 HMA Zygisk 模块。
 
 ## 2026-12-19
 
