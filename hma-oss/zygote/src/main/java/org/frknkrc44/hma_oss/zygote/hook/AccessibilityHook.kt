@@ -48,6 +48,32 @@ class AccessibilityHook : IFrameworkHook {
                         hookData.result = newList
                     }
                 }
+            } else {
+                // Android 12+ returns ParceledListSlice here, and AOSP does not filter the
+                // installed-service list for the calling app.  Leaving it untouched makes
+                // "no accessibility services" disagree with the hidden Settings values and
+                // lets detectors recover the hidden service packages.  Return a fresh empty
+                // slice, not an exception or the original slice: a missing/empty result is
+                // the normal state for an app that has no accessibility services.
+                hookAfter(
+                    ACCESSIBILITY_SERVICE_CLASS,
+                    "getInstalledAccessibilityServiceList",
+                ) { methodName, frame, hookData ->
+                    val callingApps = ServiceUtils.getCallingApps(pms)
+                    if (callingApps.isEmpty()) return@hookAfter
+
+                    val caller = callingApps.firstOrNull { callerIsSpoofed(it) } ?: return@hookAfter
+
+                    val returnedList = java.util.ArrayList<AccessibilityServiceInfo>()
+                    hookData.result = if ("Parcel" in frame.returnType.simpleName) {
+                        ParceledListSlice(returnedList)
+                    } else {
+                        returnedList
+                    }
+                    logD(TAG) {
+                        "@$methodName returning empty installed list for ${callingApps.contentToString()} ($caller)"
+                    }
+                }
             }
 
             hookAfter(
