@@ -84,26 +84,39 @@ object SusfsSyncer {
     fun buildPkgsList(): List<String> = emptyList()
 
     /**
-     * ABK STRONGBOX_VINTF_ABK: the two vendor VINTF fragments that declare the StrongBox HALs.
+     * ABK STRONGBOX_DECL_ABK: every on-disk artifact on this device that declares the StrongBox
+     * HAL / its Android feature.
      *
-     * Duck Detector compares four StrongBox declaration sources (VINTF, PackageManager,
-     * ServiceManager, Keystore2). The system_server feature hook, the app-side listServices filter
-     * and Keystore2 cover three of them; hiding these two files from the target apps makes the
-     * VINTF source agree as well. Only targets lose the files; every other app keeps them, and the
-     * default KeyMint manifest Duck reads for its version check is a different file.
+     * Hiding only the VINTF fragments was not enough: Chunqiu Native Check 4.6.9 reads the init
+     * service rc, the permissions XML and the service binary to prove StrongBox exists, and then
+     * reports "StrongBox 特性被遮蔽" when PackageManager/ServiceManager/Keystore2 have been masked.
+     * The init rc was the file that still opened successfully after the VINTF fragments were
+     * hidden.  Keep the whole declaration set behind the same switch so the disk view agrees with
+     * the API view.
+     *
+     * These are only the files present on zorn (Redmi K80 Pro / Android 16); the names are
+     * generic StrongBox NXP artifacts, so the same list also covers other NXP StrongBox devices.
+     * Only targets lose the files; every other app keeps them.
      */
-    private val STRONGBOX_VINTF_PATHS = listOf(
+    private val STRONGBOX_DECLARATION_PATHS = listOf(
+        // VINTF fragments that register the KeyMint / SharedSecret StrongBox instances.
         "/odm/etc/vintf/manifest/android.hardware.security.keymint3-service.strongbox.nxp.xml",
         "/odm/etc/vintf/manifest/android.hardware.security.sharedsecret3-service.strongbox.nxp.xml",
+        // SystemConfig feature declaration (read by the Lineage-permissions probe).
+        "/odm/etc/permissions/android.hardware.hardware_keystore.jc-strongbox-keymint3.nxp.xml",
+        // init service definition (read by the Lineage-init-service probe; this was the leak).
+        "/odm/etc/init/android.hardware.security.keymint3-service.strongbox.nxp.rc",
+        // The StrongBox KeyMint service executable itself.
+        "/odm/bin/hw/android.hardware.security.keymint-service.strongbox-nxp",
     )
 
     /**
      * ABK STRONGBOX_CONFIG_ABK: the user switch in Settings decides whether the whole StrongBox
-     * disguise is active.  When it is off, no fragment is hidden and the hooks keep their normal
-     * answers.
+     * disguise is active.  When it is off, no declaration file is hidden and the hooks keep their
+     * normal answers.
      */
     fun buildExtraPathsList(): List<String> =
-        (ConfigManager.susfsExtraPaths + if (ConfigManager.hideStrongBox) STRONGBOX_VINTF_PATHS else emptyList())
+        (ConfigManager.susfsExtraPaths + if (ConfigManager.hideStrongBox) STRONGBOX_DECLARATION_PATHS else emptyList())
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     /**

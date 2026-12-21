@@ -175,6 +175,15 @@ hidden_targets() {
         | sed 's/[[:space:]]*$//' | grep -v '^[[:space:]]*$' | grep -v '^#' | sort -u
 }
 
+# ABK STRONGBOX_CONFIG_ABK: StrongBox declaration files (VINTF fragments,
+# permissions XML, init service rc and the StrongBox HAL binary) are only
+# hidden from targets that did not ask to keep StrongBox.
+strongbox_exempt_pkgs() {
+    [ -s "$SUSFS_DIR/strongbox_exempt.txt" ] && \
+        sed 's/[[:space:]]*$//' "$SUSFS_DIR/strongbox_exempt.txt" 2>/dev/null \
+        | grep -v '^[[:space:]]*$' | grep -v '^#'
+}
+
 apply_extra_path_for_targets() {
     _path="$1"
     _targets="$2"
@@ -183,11 +192,24 @@ apply_extra_path_for_targets() {
     [ -e "$_path" ] || return 0
     [ -n "$_targets" ] || return 0
 
+    # Mirror device/susfs_sync.sh: every StrongBox declaration path contains
+    # "strongbox" (VINTF XML, permissions XML, init rc, HAL executable).  The
+    # boot pass must honour the same exemption list, otherwise exempt apps lose
+    # the files until the manager's next manual sync re-applies the per-target
+    # view.
+    _is_strongbox_decl=0
+    case "$_path" in
+        *strongbox*) _is_strongbox_decl=1 ;;
+    esac
+
     # ABK SELF_VIEW_ABK: never hide a path from the app that owns it
     _owner_uid="$(stat -c %u "$_path" 2>/dev/null)"
 
     printf '%s\n' "$_targets" | while IFS= read -r _tpkg; do
         [ -n "$_tpkg" ] || continue
+        if [ "$_is_strongbox_decl" = "1" ] && strongbox_exempt_pkgs | grep -qxF "$_tpkg"; then
+            continue
+        fi
         _tuid="$(stat -c %u "/data/user/0/$_tpkg" 2>/dev/null)"
         [ -n "$_tuid" ] || continue
         [ "$_tuid" = "$_owner_uid" ] && continue

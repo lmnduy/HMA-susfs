@@ -52,9 +52,10 @@ if (which == PRIO_USER && who >= 0 &&
 
 ## StrongBox / keystore2 伪装
 
-开关「隐藏 StrongBox」打开后，隐藏范围内的应用看不到本机有 StrongBox：VINTF 片段、PackageManager
-特性、ServiceManager 服务表、keystore2 的 StrongBox 安全级别四个声明源同时隐藏。特性表是全局的
-开机快照，因此切换开关需要重启；VINTF 片段随 SUSFS 同步写入，服务表与 keystore2 在应用进程启动时生效。
+开关「隐藏 StrongBox」打开后，隐藏范围内的应用看不到本机有 StrongBox：磁盘声明文件（VINTF 片段、
+permissions XML、init 服务 rc 与 StrongBox HAL 可执行文件）、PackageManager 特性、
+ServiceManager 服务表、keystore2 的 StrongBox 安全级别同时隐藏。特性表是全局的开机快照，
+因此切换开关需要重启；声明文件随 SUSFS 同步写入，服务表与 keystore2 在应用进程启动时生效。
 豁免名单里的应用保留真实能力。
 
 实现、粒度、时机约束与验收命令见 **[docs/STRONGBOX.md](docs/STRONGBOX.md)**。

@@ -1,16 +1,30 @@
-# StrongBox / keystore2 伪装（2026-12-05）
+# StrongBox / keystore2 伪装（2026-12-05，2026-12-21 补磁盘声明文件）
 
 > 目标：开关打开后，隐藏范围内的应用**看不到本机有 StrongBox**；范围外与豁免名单里的应用
-> 保持真实能力。检测器（Duck Detector 等）会把下面四个「声明源」互相对比，四者必须一致。
+> 保持真实能力。检测器（Duck Detector、Chunqiu Native Check 等）会把下面四个「声明源」
+> 互相对比，四者必须一致。
 
 ## 1. 四个声明源与对应实现
 
 | # | 声明源 | 检测器怎么读 | HMA 在哪里回答 | 粒度 |
 |---|---|---|---|---|
-| 1 | VINTF | `/odm/etc/vintf/manifest/*strongbox*.xml`、merged manifest | SUSFS `sus_path`（`SusfsSyncer.STRONGBOX_VINTF_PATHS`） | per-target |
+| 1 | 磁盘声明文件（VINTF、SystemConfig permissions、init 服务、HAL 可执行文件） | `/odm/etc/vintf/manifest/*strongbox*.xml`、merged manifest、`/odm/etc/permissions/*strongbox*.xml`、`/odm/etc/init/*strongbox*.rc`、`/odm/bin/hw/*strongbox*` | SUSFS `sus_path`（`SusfsSyncer.STRONGBOX_DECLARATION_PATHS`） | per-target |
 | 2 | PackageManager | `hasSystemFeature` / `getSystemAvailableFeatures` / `pm list features` | system_server `SystemConfig#getAvailableFeatures` 删表项 + `IPackageManagerBase#hasSystemFeature` | 全局（豁免者恢复 `true`） |
 | 3 | ServiceManager | `listServices()` | app 进程 `ServiceManager#listServices` 过滤 | per-app |
 | 4 | keystore2 | `IKeystoreService.getSecurityLevel(STRONGBOX)` | app 进程 `IKeystoreService$Stub$Proxy#getSecurityLevel` 抛 `ServiceSpecificException(-68)` | per-app |
+
+> 2026-12-21：Chunqiu 4.6.9 的 `detectLineageVintf` / `detectLineagePermissions` /
+> `detectLineageInitService` 探针会直接打开磁盘文件判断 StrongBox 是否存在。只隐藏两个
+> VINTF 片段时，它仍能读到 init 服务 rc 与 permissions XML，于是把「声明存在但与
+> PackageManager 不一致」报成 `StrongBox 特性被遮蔽`。现在第 1 项把 zorn 上的五个
+> StrongBox 声明文件一起隐藏；实测隐藏 init rc 后该项消失。
+>
+> 设备上的完整集合（`find /odm /vendor /system /product -iname '*strongbox*'`）：
+> - `/odm/etc/vintf/manifest/android.hardware.security.keymint3-service.strongbox.nxp.xml`
+> - `/odm/etc/vintf/manifest/android.hardware.security.sharedsecret3-service.strongbox.nxp.xml`
+> - `/odm/etc/permissions/android.hardware.hardware_keystore.jc-strongbox-keymint3.nxp.xml`
+> - `/odm/etc/init/android.hardware.security.keymint3-service.strongbox.nxp.rc`
+> - `/odm/bin/hw/android.hardware.security.keymint-service.strongbox-nxp`
 
 - 1、3、4 只影响隐藏范围内的应用（app 侧 hook 只注入范围内的进程）。
 - 2 是**全局**的：特性表在 `system_server` 启动时就被改写，任何调用方（含 shell）都问不到
@@ -24,7 +38,7 @@
 | 装配时机（PMS 启动前） | `hma-oss/zygote/.../service/SystemServerHook.kt` → `onSystemServer()` |
 | per-caller 特性答案 + 豁免恢复 | `hma-oss/zygote/.../hook/PmsHookTargetBase.kt` |
 | 服务表过滤、keystore2 安全级别 | `hma-oss/zygote/.../AppSideHook.kt` |
-| VINTF 片段隐藏 | `hma-oss/app/.../util/SusfsSyncer.kt` |
+| StrongBox 声明文件隐藏（VINTF/permissions/init rc/HAL 可执行文件） | `hma-oss/app/.../util/SusfsSyncer.kt` + `device/susfs_sync.sh` + `device/hmaoss.sh` |
 
 ## 3. 开关语义
 
@@ -74,9 +88,26 @@ pm list features | grep -i strongbox        # 应为空
 # 模块日志（每个注入的应用进程各一条）
 logcat -s HMA-OSS | grep -E 'app-side hooks|reported StrongBox|removed android.hardware.strongbox'
 
+# 磁盘声明文件：目标 UID 下应全部不存在（root 仍可见）
+# 注意：su/ksu 域按设计保留真实视图，必须用目标应用 UID 或应用内探针验证。
+for f in /odm/etc/vintf/manifest/*strongbox*.xml \
+         /odm/etc/permissions/*strongbox*.xml \
+         /odm/etc/init/*strongbox*.rc \
+         /odm/bin/hw/*strongbox*; do
+    [ -e "$f" ] && echo "still visible: $f"
+done
+
 # 检测器：Duck Detector → TEE → StrongBox
 # 期望：All checks report no StrongBox support.（VINTF / PackageManager / ServiceManager / Keystore2 全 false）
+# 检测器：Chunqiu Native Check → 首页
+# 期望：不再出现「StrongBox 特性被遮蔽」。
 ```
 
 2026-12-05 实测：Redmi K80（zorn）+ Duck Detector 2026.12.01，开关打开、未启用 OhMyKeymint 的
 `mask_strongbox_feature`，扫描结果 `0 危险`，StrongBox 一项四项一致为 false。
+
+2026-12-21 实测：Redmi K80（zorn）+ Chunqiu Native Check 4.6.9（versionCode 82）。在已隐藏
+两个 VINTF 片段的基础上，仍报「StrongBox 特性被遮蔽」；`openat` 跟踪确认检测器进程成功打开
+`/odm/etc/init/android.hardware.security.keymint3-service.strongbox.nxp.rc`。把该 rc（以及
+permissions XML、HAL 可执行文件）加入声明文件集合、对目标 UID 与隔离 UID 隐藏后，重新扫描
+该项消失。

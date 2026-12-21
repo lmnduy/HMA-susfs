@@ -2,6 +2,32 @@
 
 本仓库包含 SUSFS per-target 隐藏的内核补丁、`ksu_susfs` CLI 构建，以及 HMA-OSS 设备侧同步脚本。
 条目按日期倒序，按「修复 / 新增 / 文档 / 构建」分类。
+## 2026-12-21
+
+### 修复
+
+- **StrongBox：隐藏只伪装 VINTF 片段后仍被 Chunqiu 4.6.9 判为「StrongBox 特性被遮蔽」。**
+  - `openat` 跟踪确认检测器的 `detectLineageInitService` 探针会直接打开并成功读取
+    `/odm/etc/init/android.hardware.security.keymint3-service.strongbox.nxp.rc`；另外
+    `detectLineagePermissions` 会读 `/odm/etc/permissions/android.hardware.hardware_keystore.jc-strongbox-keymint3.nxp.xml`，
+    `detectLineageVintf` 读两个 VINTF 片段。声明仍在磁盘上，特性表却已被删，检测器据此判定
+    「特性被遮蔽」。
+  - `SusfsSyncer.STRONGBOX_DECLARATION_PATHS` 扩展为五个文件：两个 VINTF 片段、permissions XML、
+    init 服务 rc、StrongBox HAL 可执行文件。`hideStrongBox` 打开时一并写入 `extra_paths`，
+    由 SUSFS 对目标 UID（含隔离 worker）隐藏。
+  - `device/susfs_sync.sh` 的豁免判断从只匹配 `*.strongbox.nxp.xml` 改为匹配整个 `*strongbox*`
+    声明文件家族，避免新增文件绕过 `strongbox_exempt.txt`。
+  - `device/hmaoss.sh` 的开机重放也接入同一豁免判断：此前它只按 `targets.txt` 隐藏额外路径，
+    开机阶段会把 StrongBox 声明文件也隐藏给 `strongbox_exempt.txt` 里的应用；现在与手动同步
+    的语义一致。
+  - 实测：只补隐藏 init rc（加双保险隐藏 permissions/binary）后，Chunqiu 4.6.9 的
+    「StrongBox 特性被遮蔽」项消失，剩余项与 StrongBox 无关。
+
+### 文档
+
+- `docs/STRONGBOX.md` 补充五个磁盘声明文件、检测器探针行为、zorn 上的完整路径集合与
+  2026-12-21 实测记录。
+
 ## 2026-12-19
 
 ### 新增
