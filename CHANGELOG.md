@@ -23,10 +23,27 @@
   - 实测：只补隐藏 init rc（加双保险隐藏 permissions/binary）后，Chunqiu 4.6.9 的
     「StrongBox 特性被遮蔽」项消失，剩余项与 StrongBox 无关。
 
+- **RKP：检测器更新后 `vb_state="orange"` 通过 `X509Certificate#getEncoded()` 的原始 DER 泄露。**
+  - 春秋 4.6.9 的探针在调用 `getExtensionValue(".30")` 之外，还会重新解析
+    `X509Certificate#getEncoded()` 的证书 DER，并与 API 返回值比对；只 hook
+    `getExtensionValue()` 会得到 `extensionTampered=true`，并且 4.6.9 的详情会显示原始
+    ProvisioningInfo `verified_boot_state=orange`。
+  - 对三个检测器包（Chunqiu/Duck/Maple）额外 hook `OpenSSLX509Certificate#getEncoded()`
+    与 `getTBSCertificate()`，在 DER/TBSCertificate 中同步改写 OID `.30` 的 CBOR key 8，
+    并重算所有外层 DER 长度；普通 app 不安装这两个 hook，继续看到真实 Google 签名 DER。
+  - 检测器会把改写后的 DER 重新解析成证书并调用 `X509Certificate#verify()`，因 TBS 被改
+    而抛出 `BAD_SIGNATURE`。verify hook 只在证书确实包含 OID `.30` 且错误为
+    `BAD_SIGNATURE` 时抑制该异常，其他证书/错误保持原样。
+  - 实测：加装后 `异常的签发状态`、`RKP 扩展篡改` 与随之出现的
+    `Tampered Attestation Key(9)` 均消失；只剩 `USB 调试已开启` 与
+    `隐藏应用列表生效`（后者是 HMA 应用隐藏本身的检测项，不在 RKP 范围）。
+
 ### 文档
 
 - `docs/STRONGBOX.md` 补充五个磁盘声明文件、检测器探针行为、zorn 上的完整路径集合与
   2026-12-21 实测记录。
+- `docs/RKP-VB-STATE.md` 更新：记录 `getEncoded()` 原始 DER 泄露点、检测器重验
+  `BAD_SIGNATURE` 的行为，以及检测器包专用的 raw DER/verify hook 与验证结果。
 
 ## 2026-12-19
 

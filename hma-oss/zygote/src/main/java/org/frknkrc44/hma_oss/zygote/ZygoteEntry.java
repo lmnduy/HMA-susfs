@@ -91,7 +91,9 @@ public class ZygoteEntry {
             }
 
             try {
-                RkpProvisioningInfoHook.INSTANCE.install();
+                // Detector processes need both the extension value and the raw certificate
+                // bytes patched so they cannot compare the two and flag extensionTampered.
+                RkpProvisioningInfoHook.INSTANCE.install(appSidePackage);
             } catch (Throwable th) {
                 logELegacy(TAG, "An exception occurred while RkpProvisioningInfoHook init", th);
             }

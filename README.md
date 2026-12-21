@@ -62,16 +62,25 @@ ServiceManager 服务表、keystore2 的 StrongBox 安全级别同时隐藏。�
 
 ## 系统 API 级 RKP `vb_state` 伪装
 
-HMA-OSS 的 Zygisk 模块现在注入所有 app 进程（**不区分包名、不对 RKP hook 做 app 排除**），
-在 app 进程里 hook 系统 Conscrypt 的
-`X509Certificate#getExtensionValue("1.3.6.1.4.1.11129.2.1.30")` 返回值：只把 RKP
-ProvisioningInfo 的 CBOR key 8（`vb_state`）改写为 `green`，保留其余字段；
-**不改证书 DER，也不 hook 签名验证**。证书链仍由 Google 签发并可验证，因此不会
-破坏普通 app 的证书校验，只影响主动读取该扩展的检测逻辑。
+HMA-OSS 的 Zygisk 模块注入所有 app 进程，全局 hook 系统 Conscrypt 的
+`X509Certificate#getExtensionValue("1.3.6.1.4.1.11129.2.1.30")`：只把 RKP
+ProvisioningInfo 的 CBOR key 8（`vb_state`）改写为 `green`，保留其余字段，证书链
+签名与普通 app 的证书校验不受影响。
+
+2026-12-21 检测器更新后还发现它会重新解析 `X509Certificate#getEncoded()` 的原始 DER，
+再把该扩展与 `getExtensionValue()` 对比并报告 `extensionTampered`。因此对三个检测器包
+（`com.chunqiunativecheck` / `com.eltavine.duckdetector` / `com.maple.detect`）额外：
+
+- 在 `getEncoded()` / `getTBSCertificate()` 返回的 DER 中同步改写该扩展，保持原始证书
+  视图与 `getExtensionValue()` 一致；
+- 检测器重新解析改写过 DER 的证书后调用 `X509Certificate#verify()` 时，只对带该扩展的
+  证书抑制由改写 TBS 导致的 `BAD_SIGNATURE`。
+
+普通 app 不安装 raw DER / verify hook，继续看到真实的 Google 签名证书。
 
 设计、完整性与验证步骤见 **[docs/RKP-VB-STATE.md](docs/RKP-VB-STATE.md)**。
 
-> 该 hook 是全局框架层行为，不是只针对 Duck 的专用 hook。任何 app 只要调用
+> 该 hook 是框架层行为，不是只针对 Duck 的专用 hook。任何 app 调用
 > `getExtensionValue()` 读取该 OID 都会拿到改写后的返回值；不读取该 OID 的 app
 > 行为不变。HMA 原有的 app-side hooks（StrongBox 等）仍只对原来的检测器包生效。
 >
