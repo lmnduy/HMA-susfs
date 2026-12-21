@@ -15,10 +15,12 @@ import java.util.Arrays;
  * APIs return the same green state.
  *
  * Only the extnValue OCTET STRING of the ProvisioningInfo extension is changed; every
- * enclosing DER length is recomputed.  The signatureValue is copied unchanged.  The
- * caller must keep using Java's X509Certificate#verify() (which verifies the original
- * native certificate object) rather than re-verifying the returned bytes, because the
- * original Google signature cannot cover the rewritten extension.
+ * enclosing DER length is recomputed.  The signatureValue is copied unchanged.  Any
+ * caller that re-parses the returned bytes and verifies the chain will see BAD_SIGNATURE
+ * for this certificate; RkpProvisioningInfoHook suppresses exactly that expected failure
+ * for certificates carrying the ProvisioningInfo extension.  The same hook also rewrites
+ * the Keystore2 binder metadata chain blob with this class so raw binder chains and
+ * X509Certificate#getEncoded() stay byte-identical across system APIs.
  *
  * Fail-open: returns null when the input is malformed or has no ProvisioningInfo
  * extension, so the caller keeps the original value.
@@ -49,6 +51,37 @@ public final class RkpCertificateDer {
             System.arraycopy(patchedTbs, 0, content, 0, patchedTbs.length);
             System.arraycopy(der, tbs.next, content, patchedTbs.length, remaining);
             return encode(0x30, content);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Patch a concatenated DER certificate chain (the byte[] stored in KeyMetadata.certificate
+     * or KeyMetadata.certificateChain), or return null when no certificate changes.
+     * Every top-level SEQUENCE must be a complete certificate; otherwise fail open.
+     */
+    public static byte[] patchCertificateChain(byte[] chain) {
+        if (chain == null || chain.length == 0) return null;
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream(chain.length);
+            int pos = 0;
+            boolean changed = false;
+            while (pos < chain.length) {
+                Tlv cert = read(chain, pos, chain.length);
+                if (cert == null || cert.tag != 0x30) return null;
+                byte[] original = Arrays.copyOfRange(chain, pos, cert.next);
+                byte[] patched = patchCertificate(original);
+                if (patched != null) {
+                    out.write(patched, 0, patched.length);
+                    changed = true;
+                } else {
+                    out.write(original, 0, original.length);
+                }
+                pos = cert.next;
+            }
+            if (pos != chain.length || !changed) return null;
+            return out.toByteArray();
         } catch (Throwable ignored) {
             return null;
         }

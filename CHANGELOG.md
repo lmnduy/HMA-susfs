@@ -28,22 +28,32 @@
     `X509Certificate#getEncoded()` 的证书 DER，并与 API 返回值比对；只 hook
     `getExtensionValue()` 会得到 `extensionTampered=true`，并且 4.6.9 的详情会显示原始
     ProvisioningInfo `verified_boot_state=orange`。
-  - 对三个检测器包（Chunqiu/Duck/Maple）额外 hook `OpenSSLX509Certificate#getEncoded()`
-    与 `getTBSCertificate()`，在 DER/TBSCertificate 中同步改写 OID `.30` 的 CBOR key 8，
-    并重算所有外层 DER 长度；普通 app 不安装这两个 hook，继续看到真实 Google 签名 DER。
+  - 在**所有注入的 app 进程**中 hook `OpenSSLX509Certificate#getEncoded()` 与
+    `getTBSCertificate()`，在 DER/TBSCertificate 中同步改写 OID `.30` 的 CBOR key 8，
+    并重算所有外层 DER 长度；不再按检测器包名过滤。
   - 检测器会把改写后的 DER 重新解析成证书并调用 `X509Certificate#verify()`，因 TBS 被改
-    而抛出 `BAD_SIGNATURE`。verify hook 只在证书确实包含 OID `.30` 且错误为
+    而抛出 `BAD_SIGNATURE`。verify hook 在全局只在证书确实包含 OID `.30` 且错误为
     `BAD_SIGNATURE` 时抑制该异常，其他证书/错误保持原样。
-  - 实测：加装后 `异常的签发状态`、`RKP 扩展篡改` 与随之出现的
-    `Tampered Attestation Key(9)` 均消失；只剩 `USB 调试已开启` 与
-    `隐藏应用列表生效`（后者是 HMA 应用隐藏本身的检测项，不在 RKP 范围）。
+  - Duck Detector 的 TEE `BinderChainConsistencyProbe` 会把 Java `getEncoded()` 与
+    Keystore2 binder 捕获的 `certificate` / `certificateChain` 逐字节比较；只改
+    `getEncoded()` 会让该探针解析链失败。因此在全局同时 hook
+    `IKeystoreService$Stub$Proxy#getKeyEntry` 与
+    `IKeystoreSecurityLevel$Stub$Proxy#generateKey`，在返回对象被调用方或 binder 捕获
+    hook 看到之前同步改写 `KeyMetadata.certificate` / `certificateChain`，保证两条系统
+    API 视图一致。这不是检测器包名特判，普通 app 也经过同一套变换。
+  - 实测：春秋 `异常的签发状态`、`RKP 扩展篡改` 与 `Tampered Attestation Key(9)` 均消失；
+    Duck Detector 的 TEE `Patch mode` 恢复 `generateKey/getKeyEntry aligned`，
+    `Binder chain` 恢复 `Java and binder chains aligned`（`chains=5/5/5`），RKP
+    `vb_state` 保持 `green`。剩余 `USB 调试已开启` / `隐藏应用列表生效` 是其它检测项，
+    不在 RKP/binder 链范围。
 
 ### 文档
 
 - `docs/STRONGBOX.md` 补充五个磁盘声明文件、检测器探针行为、zorn 上的完整路径集合与
   2026-12-21 实测记录。
-- `docs/RKP-VB-STATE.md` 更新：记录 `getEncoded()` 原始 DER 泄露点、检测器重验
-  `BAD_SIGNATURE` 的行为，以及检测器包专用的 raw DER/verify hook 与验证结果。
+- `docs/RKP-VB-STATE.md` 更新：记录 `getEncoded()` 原始 DER 泄露点、Keystore2 binder
+  链与 Java X509 视图的一致性要求、全局 raw DER/verify/Keystore2 改写逻辑及春秋/Duck
+  的验证结果。
 
 ## 2026-12-19
 

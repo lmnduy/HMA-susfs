@@ -67,22 +67,29 @@ HMA-OSS 的 Zygisk 模块注入所有 app 进程，全局 hook 系统 Conscrypt 
 ProvisioningInfo 的 CBOR key 8（`vb_state`）改写为 `green`，保留其余字段，证书链
 签名与普通 app 的证书校验不受影响。
 
-2026-12-21 检测器更新后还发现它会重新解析 `X509Certificate#getEncoded()` 的原始 DER，
-再把该扩展与 `getExtensionValue()` 对比并报告 `extensionTampered`。因此对三个检测器包
-（`com.chunqiunativecheck` / `com.eltavine.duckdetector` / `com.maple.detect`）额外：
+2026-12-21 春秋检测器更新后还发现它会重新解析 `X509Certificate#getEncoded()` 的原始
+DER，再把该扩展与 `getExtensionValue()` 对比并报告 `extensionTampered`。同一个问题也
+影响 Duck Detector 的 TEE `BinderChainConsistencyProbe`：它会把 Java 证书链
+`getEncoded()` 与 Keystore2 binder 捕获的原始证书链逐字节比较。因此不再按检测器包
+过滤，而是在所有注入的 app 进程执行同一套系统 API 变换：
 
-- 在 `getEncoded()` / `getTBSCertificate()` 返回的 DER 中同步改写该扩展，保持原始证书
-  视图与 `getExtensionValue()` 一致；
-- 检测器重新解析改写过 DER 的证书后调用 `X509Certificate#verify()` 时，只对带该扩展的
-  证书抑制由改写 TBS 导致的 `BAD_SIGNATURE`。
+- 在 `getEncoded()` / `getTBSCertificate()` 返回的 DER 中同步改写该扩展；
+- hook Keystore2 的 `IKeystoreService$Stub$Proxy#getKeyEntry` 与
+  `IKeystoreSecurityLevel$Stub$Proxy#generateKey`，在返回对象被调用方或 binder 捕获
+  hook 看到之前，同步改写 `KeyMetadata.certificate` / `certificateChain`，使 binder
+  原始链与 Java `getEncoded()` 逐字节一致；
+- 全局 `verify()` 只在证书包含该 OID、且错误为 `BAD_SIGNATURE` 时抑制由改写 TBS 产生
+  的异常。
 
-普通 app 不安装 raw DER / verify hook，继续看到真实的 Google 签名证书。
+所有 app 都经过这套系统 API 变换；不修改磁盘文件或 keystore2 守护进程本身。`APP_SIDE_PACKAGES`
+现在只限制 HMA 原有的 StrongBox app-side hooks，不再用于 RKP。
 
 设计、完整性与验证步骤见 **[docs/RKP-VB-STATE.md](docs/RKP-VB-STATE.md)**。
 
-> 该 hook 是框架层行为，不是只针对 Duck 的专用 hook。任何 app 调用
-> `getExtensionValue()` 读取该 OID 都会拿到改写后的返回值；不读取该 OID 的 app
-> 行为不变。HMA 原有的 app-side hooks（StrongBox 等）仍只对原来的检测器包生效。
+> 该 hook 是框架层行为，不是针对某检测器的专用 hook，也没有检测器包名判断。任何 app
+> 读取该 OID 或读取含该 OID 的 Keystore2 证书链都会拿到一致改写后的视图；不含该 OID
+> 的普通 TLS 证书行为不变。HMA 原有的 app-side hooks（StrongBox 等）仍只对原来的检测器
+> 包生效。
 >
 > 模块安装时会用 `pm list packages -s` 为所有系统应用生成 ZygoteLoader 排除标记，
 > 因此系统应用进程不会加载本模块的 DEX；system_server 通过 `.all` 注入以运行 HMA 的

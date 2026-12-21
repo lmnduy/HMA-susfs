@@ -25,10 +25,9 @@ public class ZygoteEntry {
     public static final String TAG = "ZygoteEntry";
 
     /**
-     * ABK RKP_VB_STATE_ABK: the Zygisk module is now injected into every app process
-     * (ZygoteLoader ".all") so the system Conscrypt API hook also applies to apps other
-     * than the detectors.  HMA's own app-side hooks stay limited to the packages that
-     * previously formed the explicit injection scope; this is that same list.
+     * ABK RKP_VB_STATE_ABK: this public list now limits only HMA's existing StrongBox
+     * app-side hooks.  The RKP system-API hook is installed in every app process by
+     * RkpProvisioningInfoHook; it must not be gated to one detector's package.
      */
     private static final Set<String> APP_SIDE_PACKAGES = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
@@ -91,9 +90,10 @@ public class ZygoteEntry {
             }
 
             try {
-                // Detector processes need both the extension value and the raw certificate
-                // bytes patched so they cannot compare the two and flag extensionTampered.
-                RkpProvisioningInfoHook.INSTANCE.install(appSidePackage);
+                // Same system-API transformation in every app process: extension value,
+                // raw DER/TBS, Keystore2 binder metadata and the expected verify failure are
+                // kept consistent without any detector-name condition.
+                RkpProvisioningInfoHook.INSTANCE.install();
             } catch (Throwable th) {
                 logELegacy(TAG, "An exception occurred while RkpProvisioningInfoHook init", th);
             }

@@ -1,20 +1,27 @@
 package org.frknkrc44.hma_oss.zygote.hook
 
-import kotlin.jvm.JvmOverloads
+import android.os.Build
 import org.frknkrc44.hma_oss.zygote.service.BulkHooker
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logE
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logV
 import org.frknkrc44.hma_oss.zygote.util.ZLUtils.getArgument
 
 /**
- * ABK RKP_VB_STATE_ABK: hide the historical RKP ProvisioningInfo verified boot state.
+ * ABK RKP_VB_STATE_ABK: keep every system API view of the RKP ProvisioningInfo consistent.
  *
- * getExtensionValue("1.3.6.1.4.1.11129.2.1.30") is rewritten in every app process.  A later
- * detector update also re-parses X509Certificate.getEncoded() and verifies the chain with
- * X509Certificate.verify().  In the detector processes we additionally rewrite getEncoded()
- * (and getTBSCertificate()) so the raw DER and getExtensionValue() agree, and suppress only the
- * expected BAD_SIGNATURE for certificates that carry the ProvisioningInfo extension.
- * Ordinary apps keep the genuine Google-signed DER and untouched signature verification.
+ * Installed in every injected app process, with no detector-name gate:
+ *  - getExtensionValue("1.3.6.1.4.1.11129.2.1.30") returns green;
+ *  - getEncoded() / getTBSCertificate() return DER with the same green extension;
+ *  - Keystore2 IKeystoreService.getKeyEntry and IKeystoreSecurityLevel.generateKey results
+ *    contain the same rewritten KeyMetadata.certificate / certificateChain, so a binder capture
+ *    and a Java X509 view cannot disagree;
+ *  - verify() suppresses only the expected BAD_SIGNATURE on certificates carrying OID .30.
+ *
+ * The last two points are required together: Duck Detector captures Keystore2 binder replies
+ * and strictly requires each certificate's getEncoded() to equal the bytes in the reply.  If
+ * only getEncoded() is rewritten, its binder-chain consistency probe rejects the chain.  A
+ * package-name filter would avoid that only by leaving one detector untouched, so the same
+ * system-API transformation is applied everywhere instead.
  */
 object RkpProvisioningInfoHook {
     private const val TAG = "HMA-RkpVbState"
@@ -25,104 +32,119 @@ object RkpProvisioningInfoHook {
     private const val GET_ENCODED = "getEncoded"
     private const val GET_TBS_CERTIFICATE = "getTBSCertificate"
 
+    private const val KEYSTORE_SERVICE_PROXY =
+        "android.system.keystore2.IKeystoreService\$Stub\$Proxy"
+    private const val KEYSTORE_SECURITY_LEVEL_PROXY =
+        "android.system.keystore2.IKeystoreSecurityLevel\$Stub\$Proxy"
+    private const val KEYSTORE_GET_KEY_ENTRY = "getKeyEntry"
+    private const val KEYSTORE_GENERATE_KEY = "generateKey"
+
     @Volatile
     private var installed = false
 
-    /**
-     * @param enableDerPatch also rewrite getEncoded()/getTBSCertificate() so the raw
-     * certificate bytes agree with getExtensionValue().  This is enabled only in the
-     * detector processes: ordinary apps may pin or inspect the RKP certificate bytes
-     * and must keep seeing the genuine Google-signed DER.
-     */
-    @JvmOverloads
-    fun install(enableDerPatch: Boolean = false) {
+    fun install() {
         if (installed) return
         try {
-            val hooker = BulkHooker()
-            val loader = resolveClassLoader()
-            hooker.hookAfter(
-                CONSCRYPT_X509_CLASS,
-                GET_EXTENSION_VALUE,
-                1,
-                loader = loader,
-            ) { _, frame, returnValue ->
-                val oid = frame.getArgument(1) as? String ?: return@hookAfter
-                if (oid != PROVISIONING_INFO_OID) return@hookAfter
-                val original = returnValue.result as? ByteArray ?: return@hookAfter
-                val patched = try {
-                    RkpProvisioningExtension.patch(original)
-                } catch (_: Throwable) {
-                    null
-                }
-                if (patched != null) returnValue.result = patched
-            }
-
-            if (enableDerPatch) {
-                // The detector compares getExtensionValue() with the extension parsed from the
-                // raw certificate.  Patch both raw views so its "extensionTampered" check agrees.
-                hooker.hookAfter(CONSCRYPT_X509_CLASS, GET_ENCODED, 0, loader = loader) { _, _, returnValue ->
-                    val original = returnValue.result as? ByteArray ?: return@hookAfter
-                    val patched = try {
-                        RkpCertificateDer.patchCertificate(original)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    if (patched != null) returnValue.result = patched
-                }
-                hooker.hookAfter(
-                    CONSCRYPT_X509_CLASS,
-                    GET_TBS_CERTIFICATE,
-                    0,
-                    loader = loader,
-                ) { _, _, returnValue ->
-                    val original = returnValue.result as? ByteArray ?: return@hookAfter
-                    val patched = try {
-                        RkpCertificateDer.patchTbsCertificate(original)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    if (patched != null) returnValue.result = patched
-                }
-
-                // The detector re-parses the patched getEncoded() bytes and verifies the chain,
-                // so the Google signature over the modified ProvisioningInfo cert necessarily
-                // fails.  Suppress only that expected failure for certs carrying OID .30.
-                hooker.hookAfter(
-                    CONSCRYPT_X509_CLASS,
-                    "verify",
-                    1,
-                    handleAfterThrows = true,
-                    loader = loader,
-                ) { _, frame, returnValue ->
-                    if (suppressPatchedProvisioningSignatureFailure(frame.getArgument(0), returnValue.throwable)) {
-                        returnValue.throwable = null
-                        logV(TAG) { "suppressed BAD_SIGNATURE for patched ProvisioningInfo cert" }
-                    }
-                }
-                hooker.hookAfter(
-                    CONSCRYPT_X509_CLASS,
-                    "verify",
-                    2,
-                    handleAfterThrows = true,
-                    loader = loader,
-                ) { _, frame, returnValue ->
-                    if (suppressPatchedProvisioningSignatureFailure(frame.getArgument(0), returnValue.throwable)) {
-                        returnValue.throwable = null
-                        logV(TAG) { "suppressed BAD_SIGNATURE for patched ProvisioningInfo cert" }
-                    }
-                }
-            }
-            installed = true
+            val x509Hooker = BulkHooker()
+            installX509Hooks(x509Hooker)
         } catch (failure: Throwable) {
-            logE(TAG, failure) { "RKP provisioning info hook install failed" }
+            logE(TAG, failure) { "RKP X.509 hook install failed" }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val keystoreHooker = BulkHooker()
+                // KeyEntryResponse.metadata is the normal getKeyEntry result; generateKey
+                // returns KeyMetadata directly.  Patch the returned object in place before a
+                // caller or a binder-capture proxy sees it.
+                keystoreHooker.hookAfter(KEYSTORE_SERVICE_PROXY, KEYSTORE_GET_KEY_ENTRY) { _, _, returnValue ->
+                    RkpKeystoreChainPatcher.patchResult(returnValue.result)
+                }
+                keystoreHooker.hookAfter(KEYSTORE_SECURITY_LEVEL_PROXY, KEYSTORE_GENERATE_KEY) { _, _, returnValue ->
+                    RkpKeystoreChainPatcher.patchResult(returnValue.result)
+                }
+            } catch (failure: Throwable) {
+                logE(TAG, failure) { "RKP Keystore2 chain hook install failed" }
+            }
+        }
+        installed = true
+    }
+
+    private fun installX509Hooks(hooker: BulkHooker) {
+        val loader = resolveClassLoader()
+        hooker.hookAfter(
+            CONSCRYPT_X509_CLASS,
+            GET_EXTENSION_VALUE,
+            1,
+            loader = loader,
+        ) { _, frame, returnValue ->
+            val oid = frame.getArgument(1) as? String ?: return@hookAfter
+            if (oid != PROVISIONING_INFO_OID) return@hookAfter
+            val original = returnValue.result as? ByteArray ?: return@hookAfter
+            val patched = try {
+                RkpProvisioningExtension.patch(original)
+            } catch (_: Throwable) {
+                null
+            }
+            if (patched != null) returnValue.result = patched
+        }
+
+        hooker.hookAfter(CONSCRYPT_X509_CLASS, GET_ENCODED, 0, loader = loader) { _, _, returnValue ->
+            val original = returnValue.result as? ByteArray ?: return@hookAfter
+            val patched = try {
+                RkpCertificateDer.patchCertificate(original)
+            } catch (_: Throwable) {
+                null
+            }
+            if (patched != null) returnValue.result = patched
+        }
+        hooker.hookAfter(
+            CONSCRYPT_X509_CLASS,
+            GET_TBS_CERTIFICATE,
+            0,
+            loader = loader,
+        ) { _, _, returnValue ->
+            val original = returnValue.result as? ByteArray ?: return@hookAfter
+            val patched = try {
+                RkpCertificateDer.patchTbsCertificate(original)
+            } catch (_: Throwable) {
+                null
+            }
+            if (patched != null) returnValue.result = patched
+        }
+
+        // A detector that re-parses the patched DER verifies the Google signature over the
+        // original TBS and expects BAD_SIGNATURE.  Suppress only that exact failure for
+        // certificates carrying OID .30; every other certificate failure remains untouched.
+        hooker.hookAfter(
+            CONSCRYPT_X509_CLASS,
+            "verify",
+            1,
+            handleAfterThrows = true,
+            loader = loader,
+        ) { _, frame, returnValue ->
+            if (suppressPatchedProvisioningSignatureFailure(frame.getArgument(0), returnValue.throwable)) {
+                returnValue.throwable = null
+                logV(TAG) { "suppressed BAD_SIGNATURE for patched ProvisioningInfo cert" }
+            }
+        }
+        hooker.hookAfter(
+            CONSCRYPT_X509_CLASS,
+            "verify",
+            2,
+            handleAfterThrows = true,
+            loader = loader,
+        ) { _, frame, returnValue ->
+            if (suppressPatchedProvisioningSignatureFailure(frame.getArgument(0), returnValue.throwable)) {
+                returnValue.throwable = null
+                logV(TAG) { "suppressed BAD_SIGNATURE for patched ProvisioningInfo cert" }
+            }
         }
     }
 
     /**
-     * The detector re-parses the patched getEncoded() bytes and calls verify() on the new
-     * certificate object.  Its signature is necessarily invalid (Google signed the original
-     * TBS), so suppress only that expected BAD_SIGNATURE for certificates that actually carry
-     * the ProvisioningInfo extension.  All other certificate failures remain untouched.
+     * A caller may verify a certificate parsed from our rewritten DER.  Its signature is
+     * necessarily invalid (Google signed the original TBS), so suppress only that expected
+     * BAD_SIGNATURE for certificates that actually carry the ProvisioningInfo extension.
      */
     private fun suppressPatchedProvisioningSignatureFailure(cert: Any?, failure: Throwable?): Boolean {
         if (failure == null) return false

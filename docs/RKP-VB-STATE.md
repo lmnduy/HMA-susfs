@@ -33,10 +33,14 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
 ## 为什么不在 keystore2 / OMK / 底层证书上改
 
 - 检测器在**自己的进程**里拿证书链并做本地校验，keystore2 的验证结果对它没有意义；
-- 底层证书由 Google 签发，直接改 keystore2 返回的 DER 会让所有调用方（包括普通 TLS、
-  证书固定）都看到坏签名；
-- 真正需要改的是**检测器进程实际调用的系统 X.509 API 返回值**。对普通 app 保持原样，
-  只在检测器进程中对 OID `.30` 做定向改写，并把由此产生的签名失败限制在该扩展上。
+- 不能只改某一处视图：春秋比较 `getEncoded()` 与原始 DER；Duck 的
+  `BinderChainConsistencyProbe` 则要求 Java `getEncoded()` 与 Keystore2 binder 捕获的
+  原始链逐字节一致。只改其中一条路径，另一条检测路径就会把证书链判为“不可用/被篡改”；
+- 因此在 app 进程的系统 API 边界同时改写所有暴露路径：X.509 的 `getEncoded()` /
+  `getTBSCertificate()`、Keystore2 binder 返回的 `KeyMetadata.certificate` /
+  `certificateChain`，并全局处理改写 TBS 后必然出现的 `BAD_SIGNATURE`。不对任何检测器
+  包名做过滤；
+- 不在 keystore2 或磁盘上改底层证书；不含 OID `.30` 的普通 TLS 证书不受影响。
 
 ## 实现
 
@@ -44,16 +48,21 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
   `com.android.org.conscrypt.OpenSSLX509Certificate#getExtensionValue(String)`；
   只处理 OID `1.3.6.1.4.1.11129.2.1.30`，把 CBOR key 8 的文本值改为 `green`，保留其余
   字段并重算 DER OCTET STRING 长度（`RkpProvisioningExtension.java`）。
-- 检测器进程（`com.chunqiunativecheck`、`com.eltavine.duckdetector`、`com.maple.detect`）：
+- 所有注入的 app 进程（不带检测器包名判断）：
   - hook `OpenSSLX509Certificate#getEncoded()` 与 `getTBSCertificate()`，用
     `RkpCertificateDer.java` 在证书 DER / TBSCertificate 中同步改写 OID `.30` 的
     extnValue，并重算所有外层 DER 长度；`signatureValue` 原样保留。
   - hook `OpenSSLX509Certificate#verify(PublicKey)` / `verify(PublicKey, String)`；
     只有当证书包含 OID `.30`、且异常信息为 `BAD_SIGNATURE` 时，才吞掉该异常。
     其他证书、其他错误类型完全不处理。
-- 普通 app 不安装 `getEncoded()` / `getTBSCertificate()` / `verify()` hook，因此仍看到真实
-  Google 签名 DER，证书链签名、固定、TLS 校验不受影响。
-- 异常/无法解析时返回原值（fail-open），不向调用方抛异常；`verify()` 只抑制可识别的
+- Keystore2 系统 API（同样在所有 app 进程）：
+  - hook `IKeystoreService$Stub$Proxy#getKeyEntry` 与
+    `IKeystoreSecurityLevel$Stub$Proxy#generateKey` 的返回对象，在调用方或 binder 捕获
+    hook 看到之前，用 `RkpKeystoreChainPatcher` 同步改写 `KeyMetadata.certificate` 与
+    `certificateChain` 中的 OID `.30` 证书；`KeyEntryResponse.metadata` 一并处理。
+  - binder 原始链因此与 Java `getEncoded()` 逐字节一致，Duck 的 TEE
+    `BinderChainConsistencyProbe` 才能得到 `chains=5/5/5` 并判定一致。
+- 所有异常/无法解析都 fail-open：返回原值、不向调用方抛异常；`verify()` 只抑制可识别的
   定向签名失败。
 
 ## 范围与完整性风险
@@ -64,22 +73,23 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
 注入并运行 HMA 系统服务；**不能创建 `packages/android`**，否则 ZygoteLoader 的 XOR 语义
 会把 system_server 排除掉。
 
-检测器包集合由 `ZygoteEntry.APP_SIDE_PACKAGES` 决定，不在其中则只有全局
-`getExtensionValue()` hook，没有 raw DER / verify hook。
+RKP 相关 hook 装在所有 `uid >= 10000` 的 app 进程，**不使用 `APP_SIDE_PACKAGES` 或任何
+检测器包名判断**。`APP_SIDE_PACKAGES` 仅继续控制 HMA 原有的 StrongBox app-side hooks。
 
 **风险说明：**
 
-1. 普通 app 的 `getExtensionValue()` 仍只看到 key 8 从 `orange` 变成 `green`；其
-   `getEncoded()` 与 `verify()` 完全不变。
-2. 检测器进程会同时看到被改写的 `getEncoded()` 与 `getExtensionValue()`，并依赖 verify
-   hook 忽略由此产生的签名失败。这是为了对付“比较 API 与原始 DER + 重验签名”的检测器
-   所做的定向处理；若后续检测器改用 native BoringSSL 直接验证 raw DER 或改从 binder
-   原始链读取，则还需增加对应路径的 hook。
+1. 所有 app 进程都会看到一致改写后的 OID `.30` 视图：`getExtensionValue()` / `getEncoded()`
+   以及 Keystore2 binder 的 `certificate` / `certificateChain` 均指向同一份带 `green` 的
+   证书。不含 OID `.30` 的普通 TLS 证书不受影响。
+2. 改写 TBS 后 Google 签名必然失效，因此 `verify()` 全局对含 OID `.30` 的证书抑制
+   `BAD_SIGNATURE`。如果后续检测器改用 native BoringSSL 直接验证 raw DER，或绕过 Java
+   AIDL 直接读 binder parcel，还需要在对应 native/parcel 边界补充同样的转换。
 3. 所有 app 进程仍会加载模块 DEX/Java hook。强自检应用扫描 Zygisk/Java 注入、ART 方法
    入口或类加载痕迹时仍可能识别到注入，这是所有 Java/Zygisk hook 的共同边界。
-4. 如果某个检测器包被误伤，或某个普通 app 也需要该处理，需要调整 `APP_SIDE_PACKAGES`
-   或 `zygote/build.gradle.kts` 的包范围；当前只在三个检测器进程启用 raw DER / verify
-   hook。
+4. 这套逻辑不针对具体检测器，代价是普通 app 如果主动做 Android Key Attestation 链校验，
+   也会看到改写后的 OID `.30`。这是为了同时通过春秋（raw DER 对比）与 Duck
+   （Java/binder 链一致性）而必须付出的全局一致性代价；普通 TLS/证书固定链不含 OID
+   `.30`，不受影响。
 
 ## 验证
 
@@ -92,9 +102,22 @@ ProvisioningInfo 扩展（OID `1.3.6.1.4.1.11129.2.1.30`）里记录的是 provi
    - 日志中应能看到 `suppressed BAD_SIGNATURE for patched ProvisioningInfo cert`
      （仅 debug/verbose 日志可见）。
 3. 普通 app 的证书链签名、证书固定和 TLS 校验应保持不变。
-4. 检查范围内其它检测器（Duck/Maple/春秋）不应出现新的证书链错误。
+4. 打开 Duck Detector 重新扫描：
+   - TEE 的 `Binder chain` 应显示 `Java and binder chains aligned`，detail 中
+     `chains=5/5/5`；
+   - `Patch mode` 应显示 `generateKey/getKeyEntry aligned`；
+   - RKP `vb_state` 应为 `green`；
+   - 若 HMA-SUSFS 文件隐藏尚未同步，StrongBox 相关行可能显示 `support checks did not
+     agree`；那是 HMA-SUSFS 同步问题，不属于本文 RKP/binder 链范围。
+5. 检查范围内其它检测器（Maple/春秋）不应出现新的证书链错误。
 
 2026-12-21 实测（Redmi K80 / Android 16 / 春秋 4.6.9）：加装带 raw DER + verify hook 的
 测试模块后重新扫描，`异常的签发状态`、`RKP 扩展篡改` 和 `Tampered Attestation Key`
 均消失；剩余 `USB 调试已开启` 与 `隐藏应用列表生效`，后者是 HMA 应用隐藏本身触发的
 另一个检测项，不在本文 RKP 范围。
+
+Duck Detector 4.6.9（2026.12.16-c99a155）实测：只改 `getEncoded()` 时，其 TEE
+`BinderChainConsistencyProbe` 会因 binder 原始链与 Java 视图不一致而判失败；加入
+Keystore2 `getKeyEntry` / `generateKey` 返回对象的同步改写后，`Patch mode` 恢复
+`generateKey/getKeyEntry aligned`，`Binder chain` 恢复 `Java and binder chains aligned`
+（`chains=5/5/5`），RKP `vb_state` 仍为 `green`。
