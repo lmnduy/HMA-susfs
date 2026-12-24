@@ -5,7 +5,7 @@ import android.os.SystemClock
 import icu.nullptr.hidemyapplist.common.Utils.getPackageUidCompat
 import org.frknkrc44.hma_oss.zygote.service.HMAService
 import org.frknkrc44.hma_oss.zygote.service.UserService
-import org.frknkrc44.hma_oss.zygote.util.Logcat.logD
+import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logV
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -37,6 +37,7 @@ object IsolatedCallerResolver {
 
     private data class CacheEntry(val targetUid: Int, val timestamp: Long)
     private val cache = ConcurrentHashMap<Int, CacheEntry>()
+    private val lastLogAt = ConcurrentHashMap<Int, Long>()
 
     /**
      * Returns the owner app uid for an isolated [callingUid], or [callingUid]
@@ -71,7 +72,11 @@ object IsolatedCallerResolver {
         val resolved = if (target >= FIRST_APP_UID) target else callingUid
         cache[callingUid] = CacheEntry(resolved, now)
         if (resolved != callingUid) {
-            logD(TAG) { "isolated uid $callingUid -> owner uid $resolved" }
+            val last = lastLogAt[callingUid] ?: 0L
+            if (now - last >= 30000L) {
+                lastLogAt[callingUid] = now
+                logI(TAG) { "isolated uid $callingUid -> owner uid $resolved" }
+            }
         } else {
             logV(TAG) { "isolated uid $callingUid could not be mapped to an owner target" }
         }
