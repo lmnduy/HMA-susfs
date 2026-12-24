@@ -7,6 +7,7 @@ import icu.nullptr.hidemyapplist.common.Constants
 import icu.nullptr.hidemyapplist.common.Utils
 import icu.nullptr.hidemyapplist.common.Utils.getUserFromCallingUid
 import org.frknkrc44.hma_oss.zygote.service.ReturnValue
+import org.frknkrc44.hma_oss.zygote.util.IsolatedCallerResolver
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logD
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logI
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logV
@@ -33,7 +34,7 @@ abstract class PmsHookTargetBase : IFrameworkHook {
     ) {
         if (returnValue.throwable != null) return
 
-        val callingUid = findCallingUid()
+        val callingUid = findCallingUid()?.let { IsolatedCallerResolver.resolve(it) }
         if (callingUid == null || callingUid == Constants.UID_SYSTEM) return
 
         val targetApp = findTargetApp() ?: return
@@ -77,7 +78,7 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         // Only a granted answer can be downgraded; a denied one already agrees with hiding.
         if (returnValue.result != PackageManager.PERMISSION_GRANTED) return
 
-        val callingUid = Binder.getCallingUid()
+        val callingUid = IsolatedCallerResolver.resolve(Binder.getCallingUid())
         if (callingUid == Constants.UID_SYSTEM) return
 
         val targetUid = findTargetUid() ?: return
@@ -143,7 +144,7 @@ abstract class PmsHookTargetBase : IFrameworkHook {
         // ABK STRONGBOX_CONFIG_ABK: the user switch in Settings drives the whole disguise.
         if (!config.hideStrongBox) return
 
-        val callingUid = Binder.getCallingUid()
+        val callingUid = IsolatedCallerResolver.resolve(Binder.getCallingUid())
         if (callingUid == Constants.UID_SYSTEM) return
         if (!callerIsTarget(callingUid)) return
 

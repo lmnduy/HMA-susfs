@@ -66,9 +66,13 @@ object ServiceUtils {
     }
 
     fun getCallingApps(pms: IPackageManager, callingUid: Int): Array<String> {
-        if (callingUid == Constants.UID_SYSTEM) return arrayOf()
+        // HMA-ISOLATED-OWNER: resolve an isolated/app-zygote worker to the app
+        // that owns it before consulting HMA's per-target scope.  The Binder
+        // identity itself stays real so AMS process lifecycle is never affected.
+        val resolvedUid = IsolatedCallerResolver.resolve(callingUid)
+        if (resolvedUid == Constants.UID_SYSTEM) return arrayOf()
         return binderLocalScope {
-            pms.getPackagesForUid(callingUid)
+            pms.getPackagesForUid(resolvedUid)
         } ?: arrayOf()
     }
 
