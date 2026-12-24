@@ -225,6 +225,12 @@ object ConfigManager {
     val webViewProtectionEnabled: Boolean
         get() = config.webViewProtection
 
+    /** ABK PROC_VISIBLE_ABK: global whitelist-template app set W. */
+    val whitelistPackages: Set<String>
+        get() = config.templates.values
+            .filter { it.isWhitelist }
+            .flatMapTo(mutableSetOf()) { it.appList }
+
     fun getSusfsTargetHides(
         userPackages: Set<String>,
         systemPackages: Set<String>,

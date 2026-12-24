@@ -13,6 +13,7 @@ SUSFS_DIR=/data/adb/hma_susfs
 PKGS_FILE="$SUSFS_DIR/pkgs.txt"
 EXTRA_FILE="$SUSFS_DIR/extra_paths.txt"
 TARGETS_FILE="$SUSFS_DIR/targets.txt"
+PROC_VISIBLE_FILE="$SUSFS_DIR/proc_visible.txt"
 
 # ABK: see hmaoss.sh - uid hiding is global, so only the detector target gets it.
 UID_HIDE_TARGET="${UID_HIDE_TARGET:-com.chunqiunativecheck}"
@@ -363,6 +364,75 @@ if "$KSU_SUSFS" add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0 >/dev/nul
             [ -n "$_tu" ] || _tu="$(stat -c %u "/data/data/$_tpkg" 2>/dev/null)"
             [ -n "$_tu" ] && printf '4|%s|1\n' "$_tu" >> "$POLICY_FILE"
         done
+    fi
+
+    # ABK PROC_VISIBLE_ABK: publish the global /proc visibility/full-view UID table.
+    # Kernel mode 6 is understood only by the new kernel; older kernels will reject
+    # the policy load, which is safer than silently skipping the filter.
+    if [ -s "$PROC_VISIBLE_FILE" ]; then
+        while IFS="$(printf '\t')" read -r _pflags _puid _ppkg; do
+            case "$_pflags" in 1|2|3) ;; *) continue ;; esac
+            case "$_puid" in ''|*[!0-9]*) continue ;; esac
+            policy_emit 6 "$_puid" "$_pflags"
+        done < "$PROC_VISIBLE_FILE"
+    fi
+
+    # ABK PROC_VISIBLE_ABK: non-stock loaded LKM modules get a sysfs directory.
+    # Hide /sys/module/<name> from every ordinary app UID (flags 1), but keep
+    # system/full-view software and KernelSU-allowlisted apps on the full view.
+    _stock_mods="$SUSFS_DIR/.stock_modules"
+    _loaded_mods="$SUSFS_DIR/.loaded_modules"
+    _nonstock_mods="$SUSFS_DIR/.nonstock_modules"
+    _all_app_uids="$SUSFS_DIR/.all_app_uids"
+    _full_uids="$SUSFS_DIR/.full_uids"
+    _ksu_pkgs="$SUSFS_DIR/.ksu_packages"
+    _ksu_uids="$SUSFS_DIR/.ksu_uids"
+    _exempt_uids="$SUSFS_DIR/.exempt_uids"
+    _filtered_uids="$SUSFS_DIR/.filtered_uids"
+    : > "$_stock_mods"
+    for _d in /vendor/lib/modules /vendor_dlkm/lib/modules /system/lib/modules \
+              /system_dlkm/lib/modules /system_dlkm/flatten/lib/modules \
+              /product/lib/modules /odm/lib/modules /cust/lib/modules; do
+        [ -d "$_d" ] || continue
+        find "$_d" -type f -name '*.ko' 2>/dev/null \
+            -exec basename {} .ko \; | tr '-' '_' >> "$_stock_mods"
+    done
+    # In-tree modules are stock system components, even when their .ko is kept
+    # in the vendor_boot ramdisk and is not visible in /vendor or /system_dlkm.
+    # Only out-of-tree (O) modules missing from the stock .ko directories are
+    # treated as non-stock additions.
+    awk 'index($0, "(O)") == 0 { print $1 }' /proc/modules 2>/dev/null \
+        >> "$_stock_mods"
+    sort -u -o "$_stock_mods" "$_stock_mods"
+    cut -d' ' -f1 /proc/modules 2>/dev/null | sort -u > "$_loaded_mods"
+    comm -23 "$_loaded_mods" "$_stock_mods" > "$_nonstock_mods"
+
+    if [ -s "$_nonstock_mods" ]; then
+        awk '$2 >= 10000 && $2 < 20000 {print $2}' \
+            /data/system/packages.list 2>/dev/null | sort -u > "$_all_app_uids"
+        : > "$_full_uids"
+        if [ -s "$PROC_VISIBLE_FILE" ]; then
+            awk -F '\t' '$1 == 2 || $1 == 3 {print $2}' "$PROC_VISIBLE_FILE" \
+                | sort -u > "$_full_uids"
+        fi
+        strings /data/adb/ksu/.allowlist 2>/dev/null \
+            | grep -E '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$' \
+            | sort -u > "$_ksu_pkgs" || : > "$_ksu_pkgs"
+        awk 'NR == FNR { k[$1] = 1; next } ($1 in k) { print $2 }' \
+            "$_ksu_pkgs" /data/system/packages.list 2>/dev/null \
+            | sort -u > "$_ksu_uids"
+        cat "$_full_uids" "$_ksu_uids" 2>/dev/null | sort -u > "$_exempt_uids"
+        comm -23 "$_all_app_uids" "$_exempt_uids" > "$_filtered_uids"
+
+        while IFS= read -r _mod; do
+            [ -n "$_mod" ] || continue
+            _path="/sys/module/$_mod"
+            [ -e "$_path" ] || continue
+            while IFS= read -r _uid; do
+                [ -n "$_uid" ] || continue
+                policy_emit 1 "$_uid" "$_path"
+            done < "$_filtered_uids"
+        done < "$_nonstock_mods"
     fi
 
     policy_flush

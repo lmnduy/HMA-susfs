@@ -39,6 +39,13 @@ object SusfsSyncer {
      */
     const val TARGETS_FILE = "$SUSFS_DIR/targets.txt"
 
+    /**
+     * ABK PROC_VISIBLE_ABK: app UID/flag list for the kernel /proc process filter.
+     * Line format: "<flags>\t<uid>\t<package>"; flags 1 = visible to ordinary apps,
+     * 2 = full-view caller only (root tools), 3 = both (system/preinstalled software).
+     */
+    const val PROC_VISIBLE_FILE = "$SUSFS_DIR/proc_visible.txt"
+
     /** ABK STRONGBOX_CONFIG_ABK: packages that keep the real StrongBox capability. */
     const val STRONGBOX_EXEMPT_FILE = "$SUSFS_DIR/strongbox_exempt.txt"
 
@@ -224,6 +231,69 @@ object SusfsSyncer {
     }
 
     /**
+     * ABK PROC_VISIBLE_ABK: build the UID table for the kernel /proc filter.
+     *
+     *  * system/preinstalled software -> flags 3 (visible + full view).  It must
+     *    keep a complete view even when it is also in a whitelist template.
+     *  * whitelist templates W + WebView/browser exceptions -> flags 1 (visible
+     *    to ordinary apps, but still filtered themselves).
+     *  * known root tools (SUSFS_SENSITIVE_PACKAGES) -> flags 2 (complete view,
+     *    but still hidden from ordinary apps).
+     *  * everything else is absent and therefore hidden from ordinary apps.
+     */
+    private fun buildProcVisibleList(context: Context): List<String> {
+        val pm = context.packageManager
+        val installed = try {
+            @Suppress("DEPRECATION")
+            pm.getInstalledPackages(0)
+        } catch (throwable: Throwable) {
+            ServiceClient.log(Log.WARN, TAG, "Cannot enumerate packages for proc filter: ${throwable.message}")
+            return emptyList()
+        }
+        if (installed.isEmpty()) return emptyList()
+
+        val prefixes = listOf(
+            "/system/", "/system_ext/", "/product/", "/vendor/", "/odm/", "/cust/", "/apex/"
+        )
+        val uidByPackage = mutableMapOf<String, Int>()
+        val systemFull = mutableSetOf<String>()
+        installed.forEach { packageInfo ->
+            val appInfo = packageInfo.applicationInfo ?: return@forEach
+            val pkg = packageInfo.packageName
+            uidByPackage[pkg] = appInfo.uid
+            val sourceDir = appInfo.sourceDir
+            if (pkg in Constants.packagesShouldNotHide ||
+                (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0 ||
+                (sourceDir != null && prefixes.any { sourceDir.startsWith(it) })
+            ) {
+                systemFull.add(pkg)
+            }
+        }
+
+        // Known root managers/tools keep the complete view but are not made
+        // visible to ordinary apps.  This keeps root tooling working while the
+        // scanner still cannot see their process entries.
+        val fullOnly = ConfigManager.SUSFS_SENSITIVE_PACKAGES - systemFull
+        val visibleOnly =
+            (ConfigManager.whitelistPackages + alwaysVisible()) - systemFull - fullOnly
+        val lines = mutableListOf<String>()
+        systemFull.forEach { pkg ->
+            val uid = uidByPackage[pkg] ?: return@forEach
+            if (uid >= 10000) lines.add("3\t$uid\t$pkg")
+        }
+        fullOnly.forEach { pkg ->
+            val uid = uidByPackage[pkg] ?: return@forEach
+            if (uid >= 10000) lines.add("2\t$uid\t$pkg")
+        }
+        visibleOnly.forEach { pkg ->
+            val uid = uidByPackage[pkg] ?: return@forEach
+            if (uid >= 10000) lines.add("1\t$uid\t$pkg")
+        }
+        return lines.sorted()
+    }
+
+    /**
      * Writes the current config to [SUSFS_DIR] and applies it.
      *
      * The caller is responsible for running it on a background thread.
@@ -267,6 +337,7 @@ object SusfsSyncer {
         val pkgsFile = File(workDir, "pkgs.txt")
         val extraPathsFile = File(workDir, "extra_paths.txt")
         val targetsFile = File(workDir, "targets.txt")
+        val procVisibleFile = File(workDir, "proc_visible.txt")
         val scriptFile = File(workDir, "sync.sh")
         val enabledFile = File(workDir, "enabled")
         // ABK STRONGBOX_CONFIG_ABK: packages that keep the real StrongBox; the script skips the
@@ -290,6 +361,19 @@ object SusfsSyncer {
             )
         }
         targetsFile.writeText(toFileContent(targets))
+
+        // ABK PROC_VISIBLE_ABK: the kernel /proc filter must never be loaded with an
+        // empty table - that would hide every whitelist/system app process.  Keep the
+        // previous table and fail loudly instead.
+        val procVisible = buildProcVisibleList(context)
+        if (procVisible.isEmpty() && ConfigManager.susfsSyncEnabled) {
+            return SyncResult(
+                false,
+                "Refusing to sync: the /proc visibility list is empty " +
+                    "(package enumeration failed). The previous list is kept.",
+            )
+        }
+        procVisibleFile.writeText(toFileContent(procVisible))
         scriptFile.writeText(script)
         enabledFile.writeText(if (ConfigManager.susfsSyncEnabled) "1\n" else "0\n")
 
@@ -298,11 +382,12 @@ object SusfsSyncer {
             append("cp '${pkgsFile.absolutePath}' '$PKGS_FILE' && ")
             append("cp '${extraPathsFile.absolutePath}' '$EXTRA_PATHS_FILE' && ")
             append("cp '${targetsFile.absolutePath}' '$TARGETS_FILE' && ")
+            append("cp '${procVisibleFile.absolutePath}' '$PROC_VISIBLE_FILE' && ")
             append("cp '${strongBoxExemptFile.absolutePath}' '$STRONGBOX_EXEMPT_FILE' && ")
             append("cp '${scriptFile.absolutePath}' '$SCRIPT_FILE' && ")
             append("cp '${enabledFile.absolutePath}' '$ENABLED_FILE' && ")
             append("chmod 755 '$SUSFS_DIR' && ")
-            append("chmod 644 '$PKGS_FILE' '$EXTRA_PATHS_FILE' '$TARGETS_FILE' '$ENABLED_FILE' && ")
+            append("chmod 644 '$PKGS_FILE' '$EXTRA_PATHS_FILE' '$TARGETS_FILE' '$PROC_VISIBLE_FILE' '$ENABLED_FILE' && ")
             append("chmod 644 '$STRONGBOX_EXEMPT_FILE' && ")
             append("chmod 755 '$SCRIPT_FILE' && ")
             // ABK STRONGBOX_CONFIG_ABK: keep the app-side filter in sync with the switch.
