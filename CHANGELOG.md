@@ -3,6 +3,31 @@
 本仓库包含 SUSFS per-target 隐藏的内核补丁、`ksu_susfs` CLI 构建，以及 HMA-OSS 设备侧同步脚本。
 条目按日期倒序，按「修复 / 新增 / 文档 / 构建」分类。
 
+## 2026-12-24
+
+### 新增
+
+- **全局 `/proc` 进程过滤（内核 mode 6）+ 非 stock 模块路径隐藏。**
+  - HMA manager 的 `SusfsSyncer` 新增 `proc_visible.txt`（`<flags>\t<uid>\t<pkg>`）：
+    - flags 3：系统 / preinstalled app（`FLAG_SYSTEM`、`FLAG_UPDATED_SYSTEM_APP`、
+      system / product / vendor / odm / cust / apex 来源、`packagesShouldNotHide`），
+      普通应用可见且自身保持完整视图；
+    - flags 1：全局白名单模板 W + `alwaysVisible()`，普通应用可见，但自身仍按过滤规则；
+    - flags 2：已知 root 工具（`SUSFS_SENSITIVE_PACKAGES`），仅自己获得完整视图，
+      不作为可见进程暴露。
+  - `ConfigManager` 新增 `whitelistPackages`，取所有 `isWhitelist=true` 模板的并集。
+  - `device/susfs_sync.sh`：
+    - 将 `proc_visible.txt` 转成内核 policy `6|uid|flags`；
+    - 枚举 stock `.ko`（含 kernel-version 子目录、flatten、product/odm/cust）与无 `(O)`
+      的 in-tree 模块作为基线；其余 out-of-tree 已加载模块，用 policy mode 1 将
+      `/sys/module/<name>` 从普通 app UID 隐藏，系统 / root / KSU allowlist 保持可见。
+  - 内核侧由 ABK `patch_abk_proc_visible.py` 接入 `proc_pid_readdir` / `proc_pid_lookup` /
+    `proc_pid_permission`；根 daemon 以 `/data` 的 s_dev 识别并隐藏。
+  - `/proc/kallsyms`、`/proc/modules`、`/proc/devices`、`/proc/misc`、`/proc/config.gz`
+    仍由既有 SELinux 对 app 拒绝，本次不改整文件权限。
+- 构建：HMA run `51538211395`（commit `fd744ca`）成功；产物
+  `HMA-OSS-ZYGISK--fd744ca-release.zip` 和 `HMA-OSS--fd744ca-release.apk`。
+
 ## 2026-12-21
 
 ### 修复

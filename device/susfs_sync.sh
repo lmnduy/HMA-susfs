@@ -380,6 +380,9 @@ if "$KSU_SUSFS" add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0 >/dev/nul
     # ABK PROC_VISIBLE_ABK: non-stock loaded LKM modules get a sysfs directory.
     # Hide /sys/module/<name> from every ordinary app UID (flags 1), but keep
     # system/full-view software and KernelSU-allowlisted apps on the full view.
+    # Without proc_visible.txt we do not know the system/full UID set, so skip
+    # the module layer rather than risking denial to system software.
+    if [ -s "$PROC_VISIBLE_FILE" ]; then
     _stock_mods="$SUSFS_DIR/.stock_modules"
     _loaded_mods="$SUSFS_DIR/.loaded_modules"
     _nonstock_mods="$SUSFS_DIR/.nonstock_modules"
@@ -433,6 +436,7 @@ if "$KSU_SUSFS" add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0 >/dev/nul
                 policy_emit 1 "$_uid" "$_path"
             done < "$_filtered_uids"
         done < "$_nonstock_mods"
+    fi
     fi
 
     policy_flush
