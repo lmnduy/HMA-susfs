@@ -34,7 +34,12 @@
   `HMA-OSS-ZYGISK--fd744ca-release.zip` 和 `HMA-OSS--fd744ca-release.apk`。
   随后 run `51540278232`（commit `b1d73c4`）补充了“`proc_visible.txt` 不存在时不隐藏
   模块路径”的保护，产物为 `HMA-OSS-ZYGISK--b1d73c4-release.zip` 和
-  `HMA-OSS--b1d73c4-release.apk`。
+  `HMA-OSS--b1d73c4-release.apk`。最终 run `51734845890`（commit `8b0cdb7`）移除
+  root 工具硬编码并动态解析 KSU manager，产物为
+  `HMA-OSS-ZYGISK--8b0cdb7-release.zip`（SHA-256
+  `de3a9a39d271b88fb5786a01f4dbd21b5e7c07f72a4dcd8f83c1afad00812e6b`）和
+  `HMA-OSS--8b0cdb7-release.apk`（SHA-256
+  `f84ae8fef244e8ba5ea7180b8c0e422bfc5b7ade5f802202048f885786b8a5e9`）。
 
 ## 2026-12-21
 
