@@ -369,17 +369,22 @@ if "$KSU_SUSFS" add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0 >/dev/nul
     # ABK PROC_VISIBLE_ABK: publish the global /proc visibility/full-view UID table.
     # Kernel mode 6 is understood only by the new kernel; older kernels will reject
     # the policy load, which is safer than silently skipping the filter.
+    # Only flags 1 (W/always-visible) and 3 (system software: visible + full view)
+    # are published.  A legacy flag 2 / any hard-coded root-tool list is ignored:
+    # root-app full view must come from the root manager authorization (KSU
+    # manager UID / allow_su list) checked by the kernel, never from HMA.
     if [ -s "$PROC_VISIBLE_FILE" ]; then
         while IFS="$(printf '\t')" read -r _pflags _puid _ppkg; do
-            case "$_pflags" in 1|2|3) ;; *) continue ;; esac
+            case "$_pflags" in 1|3) ;; *) continue ;; esac
             case "$_puid" in ''|*[!0-9]*) continue ;; esac
             policy_emit 6 "$_puid" "$_pflags"
         done < "$PROC_VISIBLE_FILE"
     fi
 
     # ABK PROC_VISIBLE_ABK: non-stock loaded LKM modules get a sysfs directory.
-    # Hide /sys/module/<name> from every ordinary app UID (flags 1), but keep
-    # system/full-view software and KernelSU-allowlisted apps on the full view.
+    # Hide /sys/module/<name> from ordinary app UIDs, but keep system software
+    # (flags 3) and KernelSU-authorized root apps (parsed from the KSU allowlist)
+    # on the full view.  No HMA hard-coded root-tool list is used.
     # Without proc_visible.txt we do not know the system/full UID set, so skip
     # the module layer rather than risking denial to system software.
     if [ -s "$PROC_VISIBLE_FILE" ]; then
@@ -415,7 +420,7 @@ if "$KSU_SUSFS" add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0 >/dev/nul
             /data/system/packages.list 2>/dev/null | sort -u > "$_all_app_uids"
         : > "$_full_uids"
         if [ -s "$PROC_VISIBLE_FILE" ]; then
-            awk -F '\t' '$1 == 2 || $1 == 3 {print $2}' "$PROC_VISIBLE_FILE" \
+            awk -F '\t' '$1 == 3 {print $2}' "$PROC_VISIBLE_FILE" \
                 | sort -u > "$_full_uids"
         fi
         strings /data/adb/ksu/.allowlist 2>/dev/null \

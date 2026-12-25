@@ -13,11 +13,15 @@
       system / product / vendor / odm / cust / apex 来源、`packagesShouldNotHide`），
       普通应用可见且自身保持完整视图；
     - flags 1：全局白名单模板 W + `alwaysVisible()`，普通应用可见，但自身仍按过滤规则；
-    - flags 2：已知 root 工具（`SUSFS_SENSITIVE_PACKAGES`），仅自己获得完整视图，
-      不作为可见进程暴露。
+    - **不写死 root 工具列表**：root app 的完整视图只由 root 管理器授权决定
+      （KernelSU 的 manager UID / `allow_su` allowlist，由内核
+      `__ksu_is_allow_uid_for_current()` 判定）；HMA 不为 HMA / Scene / KSU 管理器等
+      生成任何 full-view flag。
   - `ConfigManager` 新增 `whitelistPackages`，取所有 `isWhitelist=true` 模板的并集。
   - `device/susfs_sync.sh`：
-    - 将 `proc_visible.txt` 转成内核 policy `6|uid|flags`；
+    - 将 `proc_visible.txt` 转成内核 policy `6|uid|flags`；只接受 flags 1 / 3，
+      legacy flags 2 与硬编码 root 工具列表一律忽略；模块路径豁免也只使用 flags 3
+      + KSU allowlist 解析结果；
     - 枚举 stock `.ko`（含 kernel-version 子目录、flatten、product/odm/cust）与无 `(O)`
       的 in-tree 模块作为基线；其余 out-of-tree 已加载模块，用 policy mode 1 将
       `/sys/module/<name>` 从普通 app UID 隐藏，系统 / root / KSU allowlist 保持可见。

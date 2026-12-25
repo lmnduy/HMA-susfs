@@ -42,7 +42,9 @@ object SusfsSyncer {
     /**
      * ABK PROC_VISIBLE_ABK: app UID/flag list for the kernel /proc process filter.
      * Line format: "<flags>\t<uid>\t<package>"; flags 1 = visible to ordinary apps,
-     * 2 = full-view caller only (root tools), 3 = both (system/preinstalled software).
+     * 3 = visible + full view (system/preinstalled software). Root apps are NOT
+     * listed here: the root manager authorization (KernelSU manager identity /
+     * allowlist) is the only source of root full-view access.
      */
     const val PROC_VISIBLE_FILE = "$SUSFS_DIR/proc_visible.txt"
 
@@ -237,9 +239,12 @@ object SusfsSyncer {
      *    keep a complete view even when it is also in a whitelist template.
      *  * whitelist templates W + WebView/browser exceptions -> flags 1 (visible
      *    to ordinary apps, but still filtered themselves).
-     *  * known root tools (SUSFS_SENSITIVE_PACKAGES) -> flags 2 (complete view,
-     *    but still hidden from ordinary apps).
      *  * everything else is absent and therefore hidden from ordinary apps.
+     *
+     * Root tools are deliberately not classified from a package list here.
+     * Their full view comes from the root manager's own authorization (on this
+     * KernelSU build: manager UID + allow_su entries via
+     * __ksu_is_allow_uid_for_current()).
      */
     private fun buildProcVisibleList(context: Context): List<String> {
         val pm = context.packageManager
@@ -271,20 +276,14 @@ object SusfsSyncer {
             }
         }
 
-        // Known root managers/tools keep the complete view but are not made
-        // visible to ordinary apps.  This keeps root tooling working while the
-        // scanner still cannot see their process entries.
-        val fullOnly = ConfigManager.SUSFS_SENSITIVE_PACKAGES - systemFull
-        val visibleOnly =
-            (ConfigManager.whitelistPackages + alwaysVisible()) - systemFull - fullOnly
+        // Root tools are not added here.  Full-view access for root apps is
+        // decided only by the root manager's authorization (KSU manager UID /
+        // allow_su list), which the kernel checks independently.
+        val visibleOnly = (ConfigManager.whitelistPackages + alwaysVisible()) - systemFull
         val lines = mutableListOf<String>()
         systemFull.forEach { pkg ->
             val uid = uidByPackage[pkg] ?: return@forEach
             if (uid >= 10000) lines.add("3\t$uid\t$pkg")
-        }
-        fullOnly.forEach { pkg ->
-            val uid = uidByPackage[pkg] ?: return@forEach
-            if (uid >= 10000) lines.add("2\t$uid\t$pkg")
         }
         visibleOnly.forEach { pkg ->
             val uid = uidByPackage[pkg] ?: return@forEach
