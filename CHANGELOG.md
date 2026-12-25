@@ -27,6 +27,9 @@
     仍由既有 SELinux 对 app 拒绝，本次不改整文件权限。
 - 构建：HMA run `51538211395`（commit `fd744ca`）成功；产物
   `HMA-OSS-ZYGISK--fd744ca-release.zip` 和 `HMA-OSS--fd744ca-release.apk`。
+  随后 run `51540278232`（commit `b1d73c4`）补充了“`proc_visible.txt` 不存在时不隐藏
+  模块路径”的保护，产物为 `HMA-OSS-ZYGISK--b1d73c4-release.zip` 和
+  `HMA-OSS--b1d73c4-release.apk`。
 
 ## 2026-12-21
 
