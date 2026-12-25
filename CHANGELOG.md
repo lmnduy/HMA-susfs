@@ -21,7 +21,8 @@
   - `device/susfs_sync.sh`：
     - 将 `proc_visible.txt` 转成内核 policy `6|uid|flags`；只接受 flags 1 / 3，
       legacy flags 2 与硬编码 root 工具列表一律忽略；模块路径豁免也只使用 flags 3
-      + KSU allowlist 解析结果；
+      + KSU allowlist 解析结果；KSU manager UID 通过 `ksud debug package` 动态解析，
+      不写死管理器包名；
     - 枚举 stock `.ko`（含 kernel-version 子目录、flatten、product/odm/cust）与无 `(O)`
       的 in-tree 模块作为基线；其余 out-of-tree 已加载模块，用 policy mode 1 将
       `/sys/module/<name>` 从普通 app UID 隐藏，系统 / root / KSU allowlist 保持可见。

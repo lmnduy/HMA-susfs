@@ -426,6 +426,14 @@ if "$KSU_SUSFS" add_sus_path_hide_from /data/local/tmp/.hma_hf_probe 0 >/dev/nul
         strings /data/adb/ksu/.allowlist 2>/dev/null \
             | grep -E '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$' \
             | sort -u > "$_ksu_pkgs" || : > "$_ksu_pkgs"
+        # KernelSU always authorizes its manager UID.  Ask the root manager for
+        # its current manager package dynamically; never hard-code root tools.
+        _ksu_mgr="$(/data/adb/ksu/bin/ksud debug package 2>/dev/null \
+            | grep -E '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$' | head -n 1)"
+        if [ -n "$_ksu_mgr" ]; then
+            printf '%s\n' "$_ksu_mgr" >> "$_ksu_pkgs"
+            sort -u -o "$_ksu_pkgs" "$_ksu_pkgs"
+        fi
         awk 'NR == FNR { k[$1] = 1; next } ($1 in k) { print $2 }' \
             "$_ksu_pkgs" /data/system/packages.list 2>/dev/null \
             | sort -u > "$_ksu_uids"
