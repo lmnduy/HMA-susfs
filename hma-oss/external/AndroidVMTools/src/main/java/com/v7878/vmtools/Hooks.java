@@ -231,6 +231,12 @@ public class Hooks {
         ensureDeclaringClassInitialized(invoker);
         long old_first_entry_point = getEntryPoint(target, target_type);
 
+        // DIAGNOSTIC: mirror the original hookSwap flag setup to test whether
+        // fast-interpreter dispatch is causing the wrong call convention when
+        // only the code-page entry is overlaid by the kernel.
+        ArtMethodUtils.makeExecutableNonCompilable(target);
+        ArtMethodUtils.changeExecutableFlags(target, kAccFastInterpreterToInterpreterInvoke, 0);
+
         byte[] trampoline = getTrampolineArray(getArtMethod(invoker),
                 getEntryPoint(invoker, hooker_type));
         Arena scope = Arena.ofShared();
