@@ -260,20 +260,13 @@ class BulkHooker {
                 }
 
                 if (!kernelAliasApplied) {
-                    memoryAddresses = try {
-                        Hooks.hook(
-                            executable, Hooks.EntryPointType.DIRECT,
-                            element.impl, Hooks.EntryPointType.DIRECT
-                        )
-                    } catch (e: Throwable) {
-                        logE(ZygoteEntry.TAG, e) {
-                            "Hook $clazz -> ${element.methodName}(${element.argumentCount}) crashed!"
-                        }
-
-                        hooksWasCrashed = true
-
-                        return false
+                    // DIAGNOSTIC (aliasonly): do not leave any target ArtMethod
+                    // modification; skip hooks that cannot use the kernel alias.
+                    logI(ZygoteEntry.TAG) {
+                        "Kernel alias unavailable; diagnostic skip ArtMethod fallback: " +
+                                "$clazz -> ${element.methodName}(${element.argumentCount})"
                     }
+                    return false
                 }
 
                 logV(ZygoteEntry.TAG) { "Memory address map: $memoryAddresses" }
