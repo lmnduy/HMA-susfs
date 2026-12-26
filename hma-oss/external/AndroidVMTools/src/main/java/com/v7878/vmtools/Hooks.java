@@ -211,6 +211,39 @@ public class Hooks {
     }
 
     /**
+     * Kernel code-page alias variant:
+     *   target ArtMethod is NOT modified (no entry, no flags);
+     *   a trampoline blob is returned for the kernel to overlay on the target's
+     *   original quick-entry code page in this process only;
+     *   the synthetic invoker method still gets the normal backup trampoline so
+     *   its "original" handle re-enters the target through the interpreter.
+     *
+     * @return {targetBlobAddress, targetBlobLength, invokerBlobAddress}
+     */
+    public static long[] hookKernel(Executable target, EntryPointType target_type,
+                                   HookTransformer hooker, EntryPointType hooker_type) {
+        Objects.requireNonNull(target);
+        Objects.requireNonNull(hooker);
+        var invoker = initInvoker(rawMethodTypeOf(target), hooker);
+        SunCleaner.systemCleaner().register(target.getDeclaringClass(),
+                () -> Utils.reachabilityFence(invoker));
+        ensureDeclaringClassInitialized(target);
+        ensureDeclaringClassInitialized(invoker);
+        long old_first_entry_point = getEntryPoint(target, target_type);
+
+        byte[] trampoline = getTrampolineArray(getArtMethod(invoker),
+                getEntryPoint(invoker, hooker_type));
+        Arena scope = Arena.ofShared();
+        SunCleaner.systemCleaner().register(target.getDeclaringClass(), scope::close);
+        MemorySegment targetBlob = NativeCodeBlob.makeCodeBlob(scope, trampoline)[0];
+        long targetBlobAddress = targetBlob.nativeAddress();
+
+        // Only the synthetic invoker ArtMethod is changed; target remains untouched.
+        long invokerBlob = hook(invoker, target, old_first_entry_point, true);
+        return new long[] { targetBlobAddress, trampoline.length, invokerBlob };
+    }
+
+    /**
      * target -> hooker
      * backup -> target
      * hooker is unchanged

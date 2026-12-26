@@ -1,11 +1,16 @@
 package org.frknkrc44.hma_oss.zygote.service
 
+import android.os.Process
 import android.os.Build
+import android.system.ErrnoException
+import android.system.Os
+import android.util.Pair
 import com.v7878.unsafe.ArtMethodUtils
 import com.v7878.unsafe.Reflection
 import com.v7878.unsafe.invoke.EmulatedStackFrame
 import com.v7878.unsafe.invoke.EmulatedStackFrame.RETURN_VALUE_IDX
 import com.v7878.unsafe.invoke.Transformers
+import com.v7878.vmtools.EntryPoints
 import com.v7878.vmtools.HookTransformer
 import com.v7878.vmtools.Hooks
 import org.frknkrc44.hma_oss.zygote.ZygoteEntry
@@ -22,12 +27,24 @@ import org.frknkrc44.hma_oss.zygote.util.ZygoteConstants.CONSTRUCTOR_METHOD_NAME
 import java.lang.invoke.MethodHandle
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 class BulkHooker {
     private companion object {
         const val PARAMETER_COUNT_UNKNOWN = -1
+        // ABK_CODE_ALIAS: per-process private code-page overlay prctl.
+        const val ABK_PR_CODE_ALIAS = 0x41424B43
+
+        fun canUseKernelAlias(executable: Executable): Boolean {
+            if (Process.myUid() < 10000) return false
+            if ((executable.modifiers and Modifier.NATIVE) != 0) return false
+            val entry = ArtMethodUtils.getExecutableEntryPoint(executable)
+            // Never overlay the shared interpreter/JNI trampoline code pages.
+            return entry != EntryPoints.getToInterpreterBridge() &&
+                    entry != EntryPoints.getGenericJniTrampoline()
+        }
     }
 
     var hooksWasCrashed = false
@@ -173,19 +190,57 @@ class BulkHooker {
             resolveExecutable(curClazz, element.methodName, element.argumentCount)?.let { executable ->
                 logD(ZygoteEntry.TAG) { "Hooked constructor: $executable" }
 
-                val memoryAddresses = try {
-                    Hooks.hook(
-                        executable, Hooks.EntryPointType.DIRECT,
-                        element.impl, Hooks.EntryPointType.DIRECT
-                    )
-                } catch (e: Throwable) {
-                    logE(ZygoteEntry.TAG, e) {
-                        "Hook $clazz -> ${element.methodName}(${element.argumentCount}) crashed!"
+                val originalEntry = ArtMethodUtils.getExecutableEntryPoint(executable)
+                var kernelAliasApplied = false
+                var memoryAddresses: Pair<Long, Long>? = null
+                if (canUseKernelAlias(executable)) {
+                    try {
+                        val kernelHook = Hooks.hookKernel(
+                            executable, Hooks.EntryPointType.DIRECT,
+                            element.impl, Hooks.EntryPointType.DIRECT
+                        )
+                        val rc = Os.prctl(
+                            ABK_PR_CODE_ALIAS, originalEntry,
+                            kernelHook[0], kernelHook[1], 0L
+                        )
+                        if (rc == 0) {
+                            kernelAliasApplied = true
+                            memoryAddresses = Pair(kernelHook[0], kernelHook[2])
+                            logI(ZygoteEntry.TAG) {
+                                "Kernel code alias installed: entry=$originalEntry " +
+                                        "blob=${kernelHook[0]} len=${kernelHook[1]}"
+                            }
+                        } else {
+                            logE(ZygoteEntry.TAG) {
+                                "Kernel code alias prctl failed rc=$rc; using ArtMethod fallback"
+                            }
+                        }
+                    } catch (ex: ErrnoException) {
+                        logE(ZygoteEntry.TAG, ex) {
+                            "Kernel code alias prctl errno=${ex.errno}; using ArtMethod fallback"
+                        }
+                    } catch (ex: Throwable) {
+                        logE(ZygoteEntry.TAG, ex) {
+                            "Kernel code alias failed; using ArtMethod fallback"
+                        }
                     }
+                }
 
-                    hooksWasCrashed = true
+                if (!kernelAliasApplied) {
+                    memoryAddresses = try {
+                        Hooks.hook(
+                            executable, Hooks.EntryPointType.DIRECT,
+                            element.impl, Hooks.EntryPointType.DIRECT
+                        )
+                    } catch (e: Throwable) {
+                        logE(ZygoteEntry.TAG, e) {
+                            "Hook $clazz -> ${element.methodName}(${element.argumentCount}) crashed!"
+                        }
 
-                    return false
+                        hooksWasCrashed = true
+
+                        return false
+                    }
                 }
 
                 logV(ZygoteEntry.TAG) { "Memory address map: $memoryAddresses" }
