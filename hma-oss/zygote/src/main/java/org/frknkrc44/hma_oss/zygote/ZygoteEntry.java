@@ -89,13 +89,15 @@ public class ZygoteEntry {
                 }
             }
 
-            try {
-                // Same system-API transformation in every app process: extension value,
-                // raw DER/TBS, Keystore2 binder metadata and the expected verify failure are
-                // kept consistent without any detector-name condition.
-                RkpProvisioningInfoHook.INSTANCE.install();
-            } catch (Throwable th) {
-                logELegacy(TAG, "An exception occurred while RkpProvisioningInfoHook init", th);
+            if (appSidePackage) {
+                try {
+                    // DIAGNOSTIC (2026-12-26): isolate whether the global Rkp X509/Keystore
+                    // hook is what Thunder's anti-tamper reacts to, while the HMA dex is
+                    // still injected into Thunder through .all.
+                    RkpProvisioningInfoHook.INSTANCE.install();
+                } catch (Throwable th) {
+                    logELegacy(TAG, "An exception occurred while RkpProvisioningInfoHook init", th);
+                }
             }
         }
     }
