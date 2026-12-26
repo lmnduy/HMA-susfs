@@ -37,6 +37,17 @@ public class ZygoteEntry {
             ))
     );
 
+    private static String debugProp(String name, String defaultValue) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Object value = sp.getMethod("get", String.class, String.class)
+                    .invoke(null, name, defaultValue);
+            return value instanceof String ? (String) value : defaultValue;
+        } catch (Throwable th) {
+            return defaultValue;
+        }
+    }
+
     @DoNotObfuscate
     @DoNotShrink
     public static void premain() throws Throwable {
@@ -96,6 +107,13 @@ public class ZygoteEntry {
                 RkpProvisioningInfoHook.INSTANCE.install();
             } catch (Throwable th) {
                 logELegacy(TAG, "An exception occurred while RkpProvisioningInfoHook init", th);
+            }
+
+            // DIAGNOSTIC: optional hook to log the Java stack when Thunder calls
+            // android.os.Process.killProcess(); disabled unless explicitly requested.
+            if ("com.xunlei.downloadprovider".equals(packageName)
+                    && "1".equals(debugProp("debug.hma.killprobe", "0"))) {
+                RkpProvisioningInfoHook.INSTANCE.installKillProbe();
             }
         }
     }

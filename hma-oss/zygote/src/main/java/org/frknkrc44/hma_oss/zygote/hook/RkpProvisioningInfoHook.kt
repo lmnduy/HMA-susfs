@@ -1,6 +1,8 @@
 package org.frknkrc44.hma_oss.zygote.hook
 
 import android.os.Build
+import android.util.Log
+import com.v7878.zygisk.ZygoteLoader
 import org.frknkrc44.hma_oss.zygote.service.BulkHooker
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logE
 import org.frknkrc44.hma_oss.zygote.util.Logcat.logV
@@ -42,12 +44,17 @@ object RkpProvisioningInfoHook {
     @Volatile
     private var installed = false
 
+    @Volatile
+    private var traceThunder = false
+
     fun install() {
         if (installed) return
         // DIAGNOSTIC (2026-12-26): `setprop debug.hma.rkp_mode x509|keystore|none|both`
         // lets a new app process select which half of the global Rkp hook is installed.
         // Default `both` preserves the normal HMA behavior.
         val mode = diagnosticMode()
+        traceThunder = ZygoteLoader.getPackageName() == "com.xunlei.downloadprovider" &&
+                debugProp("debug.hma.rkp_trace", "0") == "1"
         if (mode != "keystore" && mode != "none") {
             try {
                 val x509Hooker = BulkHooker()
@@ -63,9 +70,11 @@ object RkpProvisioningInfoHook {
                 // returns KeyMetadata directly.  Patch the returned object in place before a
                 // caller or a binder-capture proxy sees it.
                 keystoreHooker.hookAfter(KEYSTORE_SERVICE_PROXY, KEYSTORE_GET_KEY_ENTRY) { _, _, returnValue ->
+                    if (traceThunder) Log.i("HMA-RKP-PROBE", "getKeyEntry result=${returnValue.result?.javaClass?.name}")
                     RkpKeystoreChainPatcher.patchResult(returnValue.result)
                 }
                 keystoreHooker.hookAfter(KEYSTORE_SECURITY_LEVEL_PROXY, KEYSTORE_GENERATE_KEY) { _, _, returnValue ->
+                    if (traceThunder) Log.i("HMA-RKP-PROBE", "generateKey result=${returnValue.result?.javaClass?.name}")
                     RkpKeystoreChainPatcher.patchResult(returnValue.result)
                 }
             } catch (failure: Throwable) {
@@ -75,13 +84,28 @@ object RkpProvisioningInfoHook {
         installed = true
     }
 
-    private fun diagnosticMode(): String {
+    fun installKillProbe() {
+        try {
+            val hooker = BulkHooker()
+            hooker.hookBefore("android.os.Process", "killProcess", 1, loader = null) { _, frame, _ ->
+                val pid = frame.getArgument(0)
+                val stack = Thread.currentThread().stackTrace.joinToString("\n")
+                Log.i("HMA-KILL-PROBE", "killProcess(pid=$pid)\n$stack")
+            }
+        } catch (failure: Throwable) {
+            Log.i("HMA-KILL-PROBE", "installKillProbe failed", failure)
+        }
+    }
+
+    private fun diagnosticMode(): String = debugProp("debug.hma.rkp_mode", "both").lowercase()
+
+    private fun debugProp(name: String, defaultValue: String): String {
         return try {
             val sp = Class.forName("android.os.SystemProperties")
             val get = sp.getMethod("get", String::class.java, String::class.java)
-            (get.invoke(null, "debug.hma.rkp_mode", "both") as? String)?.lowercase() ?: "both"
+            (get.invoke(null, name, defaultValue) as? String) ?: defaultValue
         } catch (_: Throwable) {
-            "both"
+            defaultValue
         }
     }
 
@@ -96,6 +120,7 @@ object RkpProvisioningInfoHook {
             val oid = frame.getArgument(1) as? String ?: return@hookAfter
             if (oid != PROVISIONING_INFO_OID) return@hookAfter
             val original = returnValue.result as? ByteArray ?: return@hookAfter
+            if (traceThunder) Log.i("HMA-RKP-PROBE", "getExtensionValue oid=$oid size=${original.size}")
             val patched = try {
                 RkpProvisioningExtension.patch(original)
             } catch (_: Throwable) {
@@ -106,6 +131,7 @@ object RkpProvisioningInfoHook {
 
         hooker.hookAfter(CONSCRYPT_X509_CLASS, GET_ENCODED, 0, loader = loader) { _, _, returnValue ->
             val original = returnValue.result as? ByteArray ?: return@hookAfter
+            if (traceThunder) Log.i("HMA-RKP-PROBE", "getEncoded size=${original.size}")
             val patched = try {
                 RkpCertificateDer.patchCertificate(original)
             } catch (_: Throwable) {
@@ -120,6 +146,7 @@ object RkpProvisioningInfoHook {
             loader = loader,
         ) { _, _, returnValue ->
             val original = returnValue.result as? ByteArray ?: return@hookAfter
+            if (traceThunder) Log.i("HMA-RKP-PROBE", "getTBSCertificate size=${original.size}")
             val patched = try {
                 RkpCertificateDer.patchTbsCertificate(original)
             } catch (_: Throwable) {
@@ -138,6 +165,7 @@ object RkpProvisioningInfoHook {
             handleAfterThrows = true,
             loader = loader,
         ) { _, frame, returnValue ->
+            if (traceThunder) Log.i("HMA-RKP-PROBE", "verify(1) throwable=${returnValue.throwable}")
             if (suppressPatchedProvisioningSignatureFailure(frame.getArgument(0), returnValue.throwable)) {
                 returnValue.throwable = null
                 logV(TAG) { "suppressed BAD_SIGNATURE for patched ProvisioningInfo cert" }
@@ -150,6 +178,7 @@ object RkpProvisioningInfoHook {
             handleAfterThrows = true,
             loader = loader,
         ) { _, frame, returnValue ->
+            if (traceThunder) Log.i("HMA-RKP-PROBE", "verify(2) throwable=${returnValue.throwable}")
             if (suppressPatchedProvisioningSignatureFailure(frame.getArgument(0), returnValue.throwable)) {
                 returnValue.throwable = null
                 logV(TAG) { "suppressed BAD_SIGNATURE for patched ProvisioningInfo cert" }
