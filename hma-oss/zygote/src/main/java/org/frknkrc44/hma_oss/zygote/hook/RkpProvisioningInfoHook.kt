@@ -44,13 +44,19 @@ object RkpProvisioningInfoHook {
 
     fun install() {
         if (installed) return
-        try {
-            val x509Hooker = BulkHooker()
-            installX509Hooks(x509Hooker)
-        } catch (failure: Throwable) {
-            logE(TAG, failure) { "RKP X.509 hook install failed" }
+        // DIAGNOSTIC (2026-12-26): `setprop debug.hma.rkp_mode x509|keystore|none|both`
+        // lets a new app process select which half of the global Rkp hook is installed.
+        // Default `both` preserves the normal HMA behavior.
+        val mode = diagnosticMode()
+        if (mode != "keystore" && mode != "none") {
+            try {
+                val x509Hooker = BulkHooker()
+                installX509Hooks(x509Hooker)
+            } catch (failure: Throwable) {
+                logE(TAG, failure) { "RKP X.509 hook install failed" }
+            }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mode != "x509" && mode != "none") {
             try {
                 val keystoreHooker = BulkHooker()
                 // KeyEntryResponse.metadata is the normal getKeyEntry result; generateKey
@@ -67,6 +73,16 @@ object RkpProvisioningInfoHook {
             }
         }
         installed = true
+    }
+
+    private fun diagnosticMode(): String {
+        return try {
+            val sp = Class.forName("android.os.SystemProperties")
+            val get = sp.getMethod("get", String::class.java, String::class.java)
+            (get.invoke(null, "debug.hma.rkp_mode", "both") as? String)?.lowercase() ?: "both"
+        } catch (_: Throwable) {
+            "both"
+        }
     }
 
     private fun installX509Hooks(hooker: BulkHooker) {
