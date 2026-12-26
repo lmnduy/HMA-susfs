@@ -240,7 +240,43 @@ public class Hooks {
 
         // Only the synthetic invoker ArtMethod is changed; target remains untouched.
         long invokerBlob = hook(invoker, target, old_first_entry_point, true);
-        return new long[] { targetBlobAddress, trampoline.length, invokerBlob };
+
+        // The ABK dual-view target page is execute-only (XOM), so the entry
+        // trampoline must not load its literal from that page.  Jump from an
+        // XOM-safe movz/movk stub to the readable targetBlob in the normal
+        // HMA code-blob area.  The old 28-byte `ldr x16, #8` blob faults on
+        // its own literal load under XOM and alternates execute/read views
+        // forever.
+        byte[] xomStub = makeXomSafeStub(targetBlobAddress);
+        MemorySegment xomStubSegment = NativeCodeBlob.makeCodeBlob(scope, xomStub)[0];
+        return new long[] { xomStubSegment.nativeAddress(), xomStub.length, invokerBlob };
+    }
+
+    private static void putIntLE(byte[] out, int offset, int value) {
+        out[offset] = (byte) value;
+        out[offset + 1] = (byte) (value >>> 8);
+        out[offset + 2] = (byte) (value >>> 16);
+        out[offset + 3] = (byte) (value >>> 24);
+    }
+
+    /**
+     * 20-byte no-data-load trampoline:
+     *   movz x16, #imm0
+     *   movk x16, #imm1, lsl #16
+     *   movk x16, #imm2, lsl #32
+     *   movk x16, #imm3, lsl #48
+     *   br   x16
+     */
+    private static byte[] makeXomSafeStub(long address) {
+        byte[] out = new byte[20];
+        for (int i = 0; i < 4; i++) {
+            int imm = (int) ((address >>> (16 * i)) & 0xffffL);
+            int op = (i == 0 ? 0xD2800000 : 0xF2800000);
+            int insn = op | (i << 21) | (imm << 5) | 16;
+            putIntLE(out, i * 4, insn);
+        }
+        putIntLE(out, 16, 0xD61F0200); // br x16
+        return out;
     }
 
     /**
