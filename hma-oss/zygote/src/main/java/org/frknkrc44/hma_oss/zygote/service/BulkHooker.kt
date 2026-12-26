@@ -42,8 +42,41 @@ class BulkHooker {
             if ((executable.modifiers and Modifier.NATIVE) != 0) return false
             val entry = ArtMethodUtils.getExecutableEntryPoint(executable)
             // Never overlay the shared interpreter/JNI trampoline code pages.
-            return entry != EntryPoints.getToInterpreterBridge() &&
-                    entry != EntryPoints.getGenericJniTrampoline()
+            if (entry == EntryPoints.getToInterpreterBridge() ||
+                    entry == EntryPoints.getGenericJniTrampoline()) return false
+            return isPrivateOatCode(entry)
+        }
+
+        /**
+         * The entry page must be private AOT/JIT code belonging to one method,
+         * not libart's shared quick/interpreter/jni trampoline text.  Overlaying
+         * a shared libart page corrupts every method using that trampoline.
+         */
+        fun isPrivateOatCode(entry: Long): Boolean {
+            val line = try {
+                java.io.File("/proc/self/maps").useLines { lines ->
+                    lines.firstOrNull { raw ->
+                        val dash = raw.indexOf('-')
+                        if (dash <= 0) return@firstOrNull false
+                        val start = raw.substring(0, dash).toLongOrNull(16)
+                            ?: return@firstOrNull false
+                        val endToken = raw.substring(dash + 1).substringBefore(' ')
+                        val end = endToken.toLongOrNull(16)
+                            ?: return@firstOrNull false
+                        entry >= start && entry < end
+                    }
+                }
+            } catch (_: Throwable) {
+                null
+            } ?: return false
+            val parts = line.trim().split(Regex("\\s+"), limit = 6)
+            if (parts.size < 5) return false
+            val perms = parts[1]
+            // private mapping only; shared jit-cache / boot code cannot be COWed.
+            if (perms.length < 4 || perms[3] != 'p' || !perms.contains('x')) return false
+            val path = if (parts.size >= 6) parts[5] else ""
+            return path.endsWith(".oat") || path.endsWith(".odex") ||
+                    path.endsWith(".art") || path.contains("/oat/")
         }
     }
 

@@ -231,13 +231,6 @@ public class Hooks {
         ensureDeclaringClassInitialized(invoker);
         long old_first_entry_point = getEntryPoint(target, target_type);
 
-        // DIAGNOSTIC: the original hookSwap cleared these target flags before
-        // installing the trampoline.  The kernel entry-page overlay currently
-        // needs the same invoke convention for the generated invoker to receive
-        // correctly framed arguments.
-        ArtMethodUtils.makeExecutableNonCompilable(target);
-        ArtMethodUtils.changeExecutableFlags(target, kAccFastInterpreterToInterpreterInvoke, 0);
-
         byte[] trampoline = getTrampolineArray(getArtMethod(invoker),
                 getEntryPoint(invoker, hooker_type));
         Arena scope = Arena.ofShared();
